@@ -21,6 +21,7 @@ const ICON = {
   menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
   chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
   chevron: '<polyline points="6 9 12 15 18 9"/>',
+  wallet: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 13h2"/><path d="M2 10h20"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
@@ -232,6 +233,7 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   </nav>
   <div class="group">Administration</div>
   <nav class="nav">
+    <a class="${active === 'costs' ? 'on' : ''}" href="/costs">${icon('wallet')} Coûts</a>
     <a class="${active === 'settings' ? 'on' : ''}" href="/settings">${icon('settings')} Réglages</a>
   </nav>
   <div class="me"><div class="avatar">${esc(initials(company.name))}</div><div class="who">${esc(company.name)}<span>${esc(company.admin_email)}</span></div>
@@ -554,4 +556,38 @@ export function relanceFormView({ company, r = {}, error = '', todo }) {
     <div><button class="wa" type="submit">${r.id ? 'Enregistrer' : 'Créer la relance'}</button> <a class="ghost" href="/relances" style="margin-left:8px">Annuler</a></div>
   </form>`;
   return shell({ company, active: 'relances', todo, title: 'Relances', body });
+}
+
+
+// ---------- Coûts ----------
+const usd = (n, d = 2) => `${(n || 0).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d })} $`;
+const num = (n) => (n || 0).toLocaleString('fr-FR');
+
+export function costsView({ company, todo, c }) {
+  const w = c.whatsapp;
+  const pct = Math.min(100, (w.sent / Math.max(1, w.free)) * 100);
+  const body = `<div class="head"><div><h1>Coûts</h1><p class="sub">Ce que LEMO vous coûte en ${esc(c.month)}, en dollars (facturation Anthropic et Kapso).</p></div></div>
+  <section class="stats">
+    <div class="card stat"><div class="label">Total du mois</div><div class="value">${usd(c.total)}</div><div class="hint">IA + WhatsApp</div></div>
+    <div class="card stat"><div class="label">IA (API Claude)</div><div class="value">${usd(c.ai.usd)}</div><div class="hint">${num(c.ai.calls)} appel${c.ai.calls > 1 ? 's' : ''}</div></div>
+    <div class="card stat"><div class="label">WhatsApp (Kapso)</div><div class="value">${usd(w.kapso ? w.kapso.usd : w.estimate)}</div><div class="hint">${w.kapso ? 'frais enregistrés par Kapso' : 'estimation'}</div></div>
+    <div class="card stat"><div class="label">Coût IA par démo</div><div class="value">${c.perDemo === null ? '–' : usd(c.perDemo, 3)}</div><div class="hint">${c.demos} démo${c.demos > 1 ? 's' : ''} terminée${c.demos > 1 ? 's' : ''} ce mois</div></div>
+  </section>
+  <section class="card" style="margin-top:16px">
+    <h2 style="font-size:16px;font-weight:500">WhatsApp : messages gratuits du mois</h2>
+    <p class="sub" style="font-size:13px">Meta offre ${num(w.free)} messages de service par mois au numéro LEMO. Les réactions et les « … » d’écriture sont gratuits et ne comptent pas.</p>
+    <div style="margin-top:14px;height:12px;border-radius:6px;background:#EEF0F4;overflow:hidden"><div style="height:100%;width:${pct}%;background:${w.over ? '#E8856B' : 'var(--blue)'}"></div></div>
+    <div class="kv" style="margin-top:14px"><span>Messages envoyés</span><div><strong>${num(w.sent)}</strong> sur ${num(w.free)} gratuits</div>
+      <span>Reste gratuit</span><div>${num(Math.max(0, w.free - w.sent))} message${w.free - w.sent > 1 ? 's' : ''}</div>
+      <span>Au-delà</span><div>${w.over ? `${num(w.over)} message${w.over > 1 ? 's' : ''} × ${usd(w.rate)} ≈ <strong>${usd(w.estimate)}</strong>` : `rien à payer pour l’instant (environ ${usd(w.rate)} par message ensuite)`}</div>
+      <span>Messages reçus</span><div>${num(w.received)} (gratuits)</div>
+      <span>Frais Kapso enregistrés</span><div>${w.kapso ? `${usd(w.kapso.usd)}${w.kapso.billable !== null ? ` · ${num(w.kapso.billable)} message${w.kapso.billable > 1 ? 's' : ''} facturé${w.kapso.billable > 1 ? 's' : ''}` : ''}` : 'indisponibles pour l’instant (estimation ci-dessus)'}</div></div>
+  </section>
+  <section class="card" style="margin-top:16px">
+    <h2 style="font-size:16px;font-weight:500">IA : à quoi servent les appels</h2>
+    <p class="sub" style="font-size:13px">Claude Opus 5.5 : 4 $ par million de jetons lus, 20 $ par million écrits. ${num(c.ai.input)} jetons lus et ${num(c.ai.output)} écrits ce mois-ci.</p>
+    <div style="margin-top:8px">${c.ai.byPurpose.length ? c.ai.byPurpose.map((r) => `<div class="frow" style="grid-template-columns:1fr auto 90px"><span>${esc(r.purpose)}</span><div class="mute" style="font-size:13px">${num(r.calls)} appel${r.calls > 1 ? 's' : ''}</div><strong>${usd(r.usd, 3)}</strong></div>`).join('') : '<p class="mute" style="padding:10px 0">Aucun appel ce mois-ci.</p>'}</div>
+  </section>
+  <p class="note" style="margin-top:14px">Suivi de l’IA depuis le ${c.allTime.since ? new Date(c.allTime.since).toLocaleDateString('fr-FR') : 'prochain appel'} (${usd(c.allTime.usd)} au total) : les appels plus anciens ne sont pas comptés ici. L’hébergement Railway et l’abonnement Kapso ne sont pas inclus.</p>`;
+  return shell({ company, active: 'costs', todo, title: 'Coûts', body });
 }

@@ -10,8 +10,9 @@ import { buildReport } from './report.js';
 import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
-import { prospectionView, homeView, settingsView, architectureView, loginView, campaignPage, relancesView, relanceFormView } from './crm-view.js';
+import { prospectionView, homeView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView } from './crm-view.js';
 import { saveRelance, listRelances, relanceInvite } from './relances.js';
+import { costReport } from './costs.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
 // Les robots d'aperçu (WhatsApp, réseaux) ne comptent ni comme des visites ni comme des clics.
@@ -409,6 +410,9 @@ export function createApp() {
       invites_per_member: INVITES_PER_MEMBER,
     };
     res.send(settingsView({ company: req.company, settings, saved: req.query.saved, todo }));
+  });
+  app.get('/costs', auth, async (req, res) => {
+    res.send(costsView({ company: req.company, todo: await todoCount(), c: await costReport() }));
   });
   app.get('/settings/architecture', auth, async (req, res) => {
     const a = { founderName: config.founderName, invites: INVITES_PER_MEMBER, sectors: SECTORS, sectorPrompt: SECTOR_PROMPT, thinWords: THIN_WORDS };

@@ -712,3 +712,17 @@ test('relance : compte préparé dans le CRM, démo personnalisée, campagne pr�
   assert.doesNotMatch(end, /inviter 5 personnes/);
   assert.match(end, /\[Contacter LEMO\]/);
 });
+
+test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {
+  const { costMicroUsd } = await import('../src/llm.js');
+  // Opus 5.5 : 4 $ / M jetons lus, 20 $ / M écrits -> 1 000 lus + 500 écrits = 0,014 $
+  assert.equal(costMicroUsd('claude-opus-5-5', { input_tokens: 1000, output_tokens: 500 }), 14000);
+  await query(`insert into llm_usage (purpose, model, input_tokens, output_tokens, cost_micro_usd) values ('Analyse de la démo','claude-opus-5-5',1000,500,14000)`);
+  const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  const page = await fetch(`${base}/costs`, { headers: { cookie } }).then((r) => r.text());
+  assert.match(page, /<h1>Coûts<\/h1>/);
+  assert.match(page, /Analyse de la démo/);
+  assert.match(page, /0,014 \$/);
+  assert.match(page, /sur 1\s000 gratuits/);
+  assert.match(page, /href="\/costs"/);
+});
