@@ -414,7 +414,8 @@ export function createApp() {
   app.get('/costs', auth, async (req, res) => {
     res.send(costsView({ company: req.company, todo: await todoCount(), c: await costReport() }));
   });
-  app.get('/settings/architecture', auth, async (req, res) => {
+  app.get('/settings/architecture', auth, (_req, res) => res.redirect(301, '/architecture'));
+  app.get('/architecture', auth, async (req, res) => {
     const a = { founderName: config.founderName, invites: INVITES_PER_MEMBER, sectors: SECTORS, sectorPrompt: SECTOR_PROMPT, thinWords: THIN_WORDS };
     res.send(architectureView({ company: req.company, todo: await todoCount(), a }));
   });

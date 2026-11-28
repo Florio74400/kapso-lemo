@@ -21,6 +21,7 @@ const ICON = {
   menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
   chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
   chevron: '<polyline points="6 9 12 15 18 9"/>',
+  map: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>',
   wallet: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 13h2"/><path d="M2 10h20"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
@@ -235,6 +236,7 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   <nav class="nav">
     <a class="${active === 'costs' ? 'on' : ''}" href="/costs">${icon('wallet')} Coûts</a>
     <a class="${active === 'settings' ? 'on' : ''}" href="/settings">${icon('settings')} Réglages</a>
+    <a class="${active === 'architecture' ? 'on' : ''}" href="/architecture">${icon('map')} Architecture</a>
   </nav>
   <div class="me"><div class="avatar">${esc(initials(company.name))}</div><div class="who">${esc(company.name)}<span>${esc(company.admin_email)}</span></div>
     <a href="/logout" title="Sortir" aria-label="Sortir">${icon('logout', 17)}</a></div>`;
@@ -334,10 +336,8 @@ export function prospectionView({ company, funnel, sectors, members, counts, fil
 }
 
 
-const settingsTabs = (active) => `<nav class="tabs" style="margin:18px 0 0"><a href="/settings" class="${active === 'settings' ? 'on' : ''}">Réglages</a><a href="/settings/architecture" class="${active === 'architecture' ? 'on' : ''}">Architecture</a></nav>`;
-
 export function settingsView({ company, settings, saved, todo }) {
-  const body = `<div class="head"><div><h1>Réglages</h1><p class="sub">Où vous recevez les alertes, et votre numéro.</p></div></div>${settingsTabs('settings')}
+  const body = `<div class="head"><div><h1>Réglages</h1><p class="sub">Où vous recevez les alertes, et votre numéro.</p></div></div>
   <form class="card form" method="post" action="/settings" style="margin-top:24px">
     ${saved ? '<p class="saved">Enregistré.</p>' : ''}
     <div class="field"><label for="alert_email">E-mail d’alerte</label>
@@ -362,66 +362,117 @@ export function settingsView({ company, settings, saved, todo }) {
   return shell({ company, active: 'settings', todo, title: 'Réglages', body });
 }
 
-// ---------- Architecture : la carte des deux circuits, à jour avec le code en ligne ----------
-// Construite à partir des réglages et des textes réellement utilisés (secteurs, invitations, limites) :
-// quand le parcours change, cette page change avec lui. Imprimable pour un board.
+// ---------- Architecture : le schéma des deux parcours, façon WhatsApp ----------
+// Chaque étape est un écran de téléphone avec les vrais messages, reliées par des flèches.
+// Les textes variables (secteurs, nombre d'invitations, prénom du fondateur) viennent des réglages en ligne.
+const ARCH_CSS = `
+.archhead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:13px;color:#444}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:22px;align-items:start}
+.lane{border:1px solid var(--line);border-radius:18px;padding:20px 18px;background:#fff}
+.lane>h2{font-size:18px;font-weight:600;display:flex;align-items:center;gap:10px}
+.lane>h2 .tag{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;border-radius:99px;padding:3px 10px;color:#fff}
+.lane.p .tag{background:#1A1A1A}.lane.r .tag{background:#E8856B}
+.lane>p.lead{color:var(--mute);font-size:13px;margin-top:6px}
+.step{display:grid;grid-template-columns:224px 1fr;gap:16px;align-items:center;margin-top:6px}
+.step .txt .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#1A1A1A;color:#fff;font-size:12px;font-weight:600;margin-right:6px}
+.lane.r .step .txt .n{background:#E8856B}
+.step .txt h3{display:inline;font-size:14px;font-weight:600}
+.step .txt p{font-size:13px;color:#444;margin-top:6px;line-height:1.45}
+.ai{display:inline-block;margin-top:6px;font-size:11px;font-weight:500;color:#2F3DA8;background:#F0F2FF;border-radius:99px;padding:2px 8px}
+.free{display:inline-block;margin-top:6px;font-size:11px;font-weight:500;color:#1E8A63;background:#E8F7F0;border-radius:99px;padding:2px 8px}
+.arrow{display:grid;grid-template-columns:224px 1fr;gap:16px;height:34px}
+.arrow svg{justify-self:center}
+.ph{width:224px;border:7px solid #1A1A1A;border-radius:28px;overflow:hidden;background:#EFEAE2;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.ph .wh{display:flex;align-items:center;gap:8px;background:#008069;color:#fff;padding:9px 10px;font-size:12px;font-weight:600}
+.ph .wh .av{width:22px;height:22px;border-radius:50%;background:#fff;color:#1A1A1A;display:grid;place-items:center;font-size:8px;font-weight:700}
+.ph .wh small{display:block;font-weight:400;opacity:.8;font-size:10px}
+.ph .ch{padding:8px;display:flex;flex-direction:column;gap:5px;min-height:96px}
+.bb{max-width:88%;border-radius:8px;padding:6px 8px;font-size:10.5px;line-height:1.35;position:relative;box-shadow:0 1px .5px rgba(0,0,0,.12)}
+.bb.in{align-self:flex-start;background:#fff}
+.bb.out{align-self:flex-end;background:#D9FDD3}
+.bb b{font-weight:700}
+.bb .btn{display:block;margin:6px -8px -6px;border-top:1px solid #EEE;text-align:center;color:#027EB5;font-weight:600;padding:5px 0}
+.bb .re{position:absolute;bottom:-9px;right:6px;background:#fff;border-radius:99px;font-size:10px;padding:0 4px;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.bb.out .re{right:auto;left:6px}
+.ph.web{background:#fff}.ph.web .pg{padding:16px 12px 18px;text-align:center}
+.ph.web .lg{font-weight:800;letter-spacing:-.03em;font-size:15px;text-align:left}
+.ph.web .orb{width:62px;height:62px;margin:12px auto 8px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#6B7CFF33,#1A1A1A22 60%,transparent 62%),radial-gradient(#1A1A1A55 1px,transparent 1.5px) 0 0/7px 7px}
+.ph.web .tt{font-size:12px;font-weight:600;line-height:1.3}
+.ph.web .cta{margin-top:10px;background:#1A1A1A;color:#fff;border-radius:5px;padding:7px;font-size:10px}
+.ph.crm{background:#FAFAFA}.ph.crm .pg{padding:12px}
+.ph.crm .row1{font-size:11px;font-weight:600;margin-bottom:8px}
+.ph.crm .it{background:#fff;border:1px solid #E9E9EC;border-radius:8px;padding:8px;font-size:10px;margin-top:6px}
+.ph.crm .it .wa{display:block;margin-top:6px;background:#1A1A1A;color:#fff;border-radius:6px;text-align:center;padding:5px;font-size:10px}
+.ph.crm .nt{background:#1A1A1A;color:#fff;border-radius:10px;padding:8px;font-size:10px}
+.rulesgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+.rulesgrid .card{padding:14px 16px}.rulesgrid h4{font-size:13px;font-weight:600}.rulesgrid p{font-size:12.5px;color:#444;margin-top:4px;line-height:1.45}
+@media (max-width:1250px){.lanes{grid-template-columns:1fr}}
+@media (max-width:640px){.step,.arrow{grid-template-columns:1fr}.step .ph{justify-self:center}.arrow svg{justify-self:center}.rulesgrid{grid-template-columns:1fr}}
+@media print{.side,.top,.ghost{display:none!important}.main{padding:0}.lanes{grid-template-columns:1fr 1fr}.lane,.ph{break-inside:avoid}}
+`;
+
+const ARROW = `<div class="arrow"><svg width="24" height="34" viewBox="0 0 24 34" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="26" stroke="#B5B5BD" stroke-width="2" stroke-dasharray="3 3"/><path d="M5 22l7 9 7-9" fill="none" stroke="#B5B5BD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></div>`;
+const wa = (title, sub, chat) => `<div class="ph"><div class="wh"><div class="av">Lemo</div><div>${title}<small>${sub}</small></div></div><div class="ch">${chat}</div></div>`;
+const lemo = (html, btn = '', re = '') => `<div class="bb in">${html}${btn ? `<span class="btn">${btn}</span>` : ''}${re}</div>`;
+const me = (html, re = '') => `<div class="bb out">${html}${re ? `<span class="re">${re}</span>` : ''}</div>`;
+const stepHtml = (n, title, text, phone, badge = '') => `<div class="step">${phone}<div class="txt"><span class="n">${n}</span><h3>${title}</h3><p>${text}</p>${badge}</div></div>`;
+
 export function architectureView({ company, todo, a }) {
-  const step = (n, title, text, example = '', cost = '') => `<li class="st"><div class="num">${n}</div><div><div class="t">${title}${cost ? ` <span class="ai">${cost}</span>` : ''}</div><p>${text}</p>${example ? `<p class="ex">${example}</p>` : ''}</div></li>`;
-  const sectors = a.sectors.map((x) => `<strong>${esc(x.title)}</strong> : « ${esc(x.question)} »`).join('<br>');
-  const body = `<div class="head"><div><h1>Réglages</h1><p class="sub">La carte du dispositif d’acquisition, à jour avec ce qui tourne en ligne.</p></div>
-    <button class="ghost" type="button" onclick="window.print()">Imprimer ou PDF</button></div>${settingsTabs('architecture')}
-  <style>
-  .arch{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}
-  .arch h2{font-size:17px;font-weight:600}.arch .lead{color:var(--mute);font-size:13px;margin-top:4px}
-  .arch ol{list-style:none;margin-top:14px;display:grid;gap:12px}
-  .st{display:grid;grid-template-columns:28px 1fr;gap:10px}
-  .num{width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600}
-  .arch .relance .num{background:#E8856B}
-  .st .t{font-weight:500;font-size:14px}.st p{font-size:13px;color:#444;margin-top:2px}
-  .st .ex{color:var(--mute);font-style:italic}
-  .ai{font-size:11px;font-weight:500;color:#2F3DA8;background:#F0F2FF;border-radius:99px;padding:1px 8px;margin-left:4px;font-style:normal}
-  .persona{margin-top:14px;background:#FAFAFB;border-radius:10px;padding:12px;font-size:13px;line-height:1.5}
-  .rules{margin-top:16px}.rules ul{margin-top:8px;padding-left:18px;font-size:13px;line-height:1.7;color:#333}
-  @media (max-width:900px){.arch{grid-template-columns:1fr}}
-  @media print{.side,.top,.tabs,.ghost{display:none!important}.main{padding:0}.card{break-inside:avoid}}
-  </style>
-  <section class="arch">
-    <div class="card"><h2>Branche Prospection</h2><p class="lead">Pour des dirigeants dont on ne connaît pas le secteur. Lien d’invitation de ${esc(a.founderName)}, puis bouche-à-oreille.</p>
-      <ol>
-        ${step(1, 'Lien d’invitation', `Page « Bienvenue, ${esc(a.founderName)} vous invite sur LEMO » : Commencer, prénom, puis WhatsApp s’ouvre avec un message prêt.`, '/i/CODE · aperçu WhatsApp en petite vignette')}
-        ${step(2, 'Accueil sur WhatsApp', `Trois messages : ce qu’est LEMO, ${a.invites} invitations débloquées après la démo, confidentialité et STOP.`)}
-        ${step(3, 'Secteur, en une touche', `« ${esc(a.sectorPrompt)} »`, sectors)}
-        ${step(4, 'Le moment raconté', 'Par écrit ou en vocal (transcrit). Réaction 👍.', '', '1 appel IA : la relance')}
-        ${step(5, 'La relance sur l’angle mort', 'Une question qui va chercher le détail qu’une enquête ne capte pas. Réponse : réaction 😊 (ou 🙏).')}
-        ${step(6, 'La synthèse', `Vu par LEMO (ressenti, bascule, angle mort), Enquête de satisfaction à J+4, La différence. Moins de ${a.thinWords} mots au total : LEMO analyse un exemple universel.`, '', '1 appel IA : l’analyse')}
-        ${step(7, 'Créer sa campagne', 'Le dirigeant donne un sujet ; LEMO rédige la question et le message à transférer à une ou plusieurs personnes (5 au maximum).', '', '1 appel IA : la question')}
-        ${step(8, 'Les retours à chaud', 'Chaque participant répond (question, relance) ; le dirigeant reçoit chaque retour sur WhatsApp, sans le numéro du participant.', '', '2 appels IA par participant')}
-        ${step(9, 'Fin de démo', 'Tout nouveau message : « Votre démo LEMO est terminée », inviter, ou « Contacter LEMO » (votre WhatsApp, message prêt). Plus aucun appel IA.')}
-      </ol>
-      <div class="persona"><strong>Exemple type.</strong> Claire, directrice d’un hôtel, reçoit le lien de ${esc(a.founderName)}. Elle choisit « Expérience client », raconte un check-in raté puis rattrapé par un réceptionniste. LEMO fait ressortir l’angle mort : l’attente au parking, que personne ne voit. Elle crée une campagne « Arrivée à l’hôtel » et l’envoie à 3 clients de la veille. Vingt minutes plus tard, deux retours. Elle apparaît dans « À recontacter » : vous l’appelez le jour même.</div>
-    </div>
-    <div class="card relance"><h2>Branche Relance</h2><p class="lead">Pour un compte précis (UTMB, Accor Arena…). Préparé par vous dans l’onglet Relances.</p>
-      <ol>
-        ${step(1, 'La fiche du compte', 'Organisation, prénom, son public (bénévoles, invités VIP…), ce que vous savez. Les questions sont rédigées par LEMO si vous les laissez vides, et restent modifiables.', '', '1 appel IA à la création')}
-        ${step(2, 'Le lien unique', '« Bonjour David, Florio vous a préparé une démo LEMO » : un clic, WhatsApp s’ouvre, son prénom est déjà connu.', '/r/CODE · envoi depuis votre WhatsApp avec le message prêt')}
-        ${step(3, 'Accueil personnalisé', 'À son nom et à celui de son organisation : il vit la démo, puis la fait vivre à son public.')}
-        ${step(4, 'Sa question, sur son monde', 'Par exemple : le moment qui l’a le plus marqué lors de la dernière édition, côté organisation.', '', '1 appel IA : la relance')}
-        ${step(5, 'Relance et synthèse', 'Comme en prospection, avec le contexte du compte.', '', '1 appel IA : l’analyse')}
-        ${step(6, 'La campagne déjà prête', '« À vous de le faire vivre » : la question pour son public, rédigée d’avance, à envoyer en une touche.')}
-        ${step(7, 'Retours et fin', 'Retours à chaud, puis « Contacter LEMO ». Pas d’invitations en cascade, pas de test A/B.', '', '2 appels IA par participant')}
-      </ol>
-      <div class="persona"><strong>Exemple type.</strong> David (UTMB) reçoit votre lien. Il raconte un moment de la dernière édition, reçoit sa synthèse, puis la campagne déjà rédigée pour les bénévoles. Il l’envoie à 4 bénévoles : leurs retours arrivent dans son WhatsApp. Dans l’onglet Relances, le compte passe de « Lien ouvert » à « 3 retours reçus ».</div>
-    </div>
-  </section>
-  <section class="card rules"><h2 style="font-size:16px;font-weight:600">Règles communes</h2><ul>
-    <li>Vouvoiement dans tous les messages de LEMO. Réactions : 👍 sur le premier récit, 😊 (ou 🙏) sur la réponse à la relance, rien d’autre.</li>
-    <li>« … » d’écriture affichés pendant toute la réflexion de LEMO et entre deux messages.</li>
-    <li>Une seule démo et une seule campagne par personne ; ${a.invites} réponses au maximum par campagne. Après la démo, plus aucun appel IA.</li>
-    <li>Confidentialité : le numéro d’un participant n’est jamais transmis au dirigeant et il est effacé à la fin de sa réponse ; STOP efface les réponses.</li>
-    <li>Alerte au fondateur à chaque démo terminée (notification ntfy, e-mail si configuré), sans aucun détail confié.</li>
-    <li>Coût IA d’une démo complète avec 5 retours : environ 3 appels pour la démo, 1 pour la campagne, 10 pour les retours.</li>
-  </ul></section>`;
-  return shell({ company, active: 'settings', todo, title: 'Architecture', body });
+  const f = esc(a.founderName);
+  const sectors = a.sectors.map((x) => esc(x.title));
+  const P = [
+    stepHtml(1, 'Le lien d’invitation', `Vous l’envoyez. La page s’ouvre, la personne tape son prénom, WhatsApp s’ouvre avec « Hey LEMO, c’est Claire ! ».`,
+      `<div class="ph web"><div class="pg"><div class="lg">Lemo</div><div class="orb"></div><div class="tt">Bienvenue, ${f}<br>vous invite sur LEMO.</div><div class="cta">Commencer</div></div></div>`),
+    stepHtml(2, 'Accueil et secteur', `Trois messages courts (ce qu’est LEMO, ${a.invites} invitations, confidentialité et STOP), puis un choix en une touche.`,
+      wa('LEMO', 'compte professionnel', lemo('Bonjour Claire. Je suis LEMO, le moteur d’analyse émotionnelle en temps réel…') + lemo('Pour que la démo vous parle, vous l’imaginez plutôt pour :', sectors.join(' · ')))),
+    stepHtml(3, 'Le moment raconté', 'Par écrit ou en vocal. LEMO pose 👍, puis une relance qui va chercher l’angle mort.',
+      wa('LEMO', 'en train d’écrire…', me('Hier, check-in à l’hôtel : 20 min d’attente, puis un réceptionniste adorable.', '👍') + lemo('À quel instant précis votre ressenti a-t-il basculé ?')), '<span class="ai">1 appel IA</span>'),
+    stepHtml(4, 'La synthèse', `La personne répond (LEMO pose 😊), puis reçoit : Vu par LEMO, Enquête de satisfaction à J+4, La différence.`,
+      wa('LEMO', 'en ligne', me('Quand il m’a surclassée sans que je demande.', '😊') + lemo('<b>Vu par LEMO, à chaud</b><br><b>Ressenti :</b> agacement, puis gratitude.<br><b>Angle mort :</b> l’attente au parking.')), '<span class="ai">1 appel IA</span>'),
+    stepHtml(5, 'Créer sa campagne', 'Elle donne un sujet en une phrase. LEMO rédige la question et le message à transférer à une ou plusieurs personnes (5 au maximum).',
+      wa('LEMO', 'en ligne', lemo('Merci Claire. Vos 5 invitations sont débloquées…', 'Créer ma campagne') + me('L’arrivée de mes clients à l’hôtel') + lemo('<b>Votre campagne est prête</b>', '↗ Envoyer la campagne')), '<span class="ai">1 appel IA</span>'),
+    stepHtml(6, 'Ses clients répondent', 'Chacun ouvre le lien, répond à la question et à une relance. Son numéro n’est jamais transmis.',
+      wa('LEMO', 'chez un client de Claire', lemo('Bonjour, je suis LEMO. Claire aimerait votre ressenti, à chaud.') + me('Accueil parfait, mais le parking était introuvable.', '👍')), '<span class="ai">2 appels IA par réponse</span>'),
+    stepHtml(7, 'Les retours arrivent', 'Claire reçoit chaque retour dans son WhatsApp, quelques minutes après.',
+      wa('LEMO', 'en ligne', lemo('<b>Retour 1 · Arrivée à l’hôtel</b><br><b>Ressenti :</b> satisfaction, puis agacement.<br><b>Angle mort :</b> la signalétique du parking.'))),
+    stepHtml(8, 'Fin de démo, et vous', `Tout nouveau message reçoit la fin de démo, sans IA. « Contacter LEMO » ouvre votre WhatsApp. Vous êtes alerté et la retrouvez sur la Homepage.`,
+      `<div class="ph crm"><div class="pg"><div class="nt">🔔 LEMO : Claire a terminé son parcours</div><div class="row1" style="margin-top:10px">Homepage · À recontacter</div><div class="it"><b>Claire</b> · Expérience client<br>Angle mort : l’attente au parking<span class="wa">Écrire sur WhatsApp</span></div></div></div>`, '<span class="free">0 appel IA</span>'),
+  ];
+  const R = [
+    stepHtml(1, 'Vous préparez le compte', 'Dans l’onglet Relances : organisation, prénom, son public, ce que vous savez. LEMO rédige les questions, vous pouvez les modifier.',
+      `<div class="ph crm"><div class="pg"><div class="row1">Relances</div><div class="it"><b>UTMB</b> · David<br>Public : les bénévoles<span class="wa">Envoyer le lien</span></div><div class="it"><b>Accor Arena</b> · Maximilien<br>Public : les invités VIP en loge</div></div></div>`, '<span class="ai">1 appel IA à la création</span>'),
+    stepHtml(2, 'Son lien unique', 'Envoyé depuis votre WhatsApp, message prêt. Un clic : on connaît déjà son prénom.',
+      `<div class="ph web"><div class="pg"><div class="lg">Lemo</div><div class="orb"></div><div class="tt">Bonjour David,<br>${f} vous a préparé<br>une démo LEMO.</div><div class="cta">Commencer</div></div></div>`),
+    stepHtml(3, 'Sa démo, sur son monde', 'Accueil à son nom et à celui de son organisation, puis une question pensée pour lui, la relance et la synthèse.',
+      wa('LEMO', 'en ligne', lemo('Bonjour David. Florio vous a préparé cette démo pour UTMB.') + lemo('Pensez à la dernière édition : quel moment vous a le plus marqué ?') + me('Le départ de Chamonix, de nuit…', '👍')), '<span class="ai">2 appels IA</span>'),
+    stepHtml(4, 'La campagne déjà prête', 'Pas de sujet à trouver : la question pour son public est rédigée d’avance. Il l’envoie en une touche.',
+      wa('LEMO', 'en ligne', lemo('<b>À vous de le faire vivre</b><br><b>Pour :</b> les bénévoles<br><b>La question :</b> « Repensez à la dernière édition… »', '↗ Envoyer la campagne'))),
+    stepHtml(5, 'Ses bénévoles répondent', 'Leurs retours arrivent dans son WhatsApp ; le compte avance dans l’onglet Relances : lien ouvert, démo terminée, retours reçus.',
+      wa('LEMO', 'en ligne', lemo('<b>Retour 1 · Édition UTMB</b><br><b>Ressenti :</b> fatigue, puis fierté.<br><b>Angle mort :</b> la relève de nuit au ravitaillement.')), '<span class="ai">2 appels IA par réponse</span>'),
+    stepHtml(6, 'Contact direct', 'Pas d’invitations en cascade : la fin propose seulement « Contacter LEMO ». Vous le rappelez avec ses retours en main.',
+      wa('LEMO', 'en ligne', lemo('Votre démo LEMO est terminée, merci pour ces échanges.', '↗ Contacter LEMO')), '<span class="free">0 appel IA</span>'),
+  ];
+  const lane = (cls, tag, title, lead, steps) => `<section class="lane ${cls}"><h2><span class="tag">${tag}</span>${title}</h2><p class="lead">${lead}</p>${steps.join(ARROW)}</section>`;
+  const body = `<style>${ARCH_CSS}</style>
+  <div class="archhead"><div><h1>Architecture</h1><p class="sub">Les deux parcours LEMO, écran par écran. À jour avec ce qui tourne en ligne.</p></div>
+    <button class="ghost" type="button" onclick="window.print()">Imprimer ou PDF</button></div>
+  <div class="legend"><span><i style="background:#fff;border:1px solid #DDD"></i>Message de LEMO</span><span><i style="background:#D9FDD3"></i>Message de la personne</span><span><i style="background:#F0F2FF"></i>Appel à l’IA (coût)</span><span><i style="background:#E8F7F0"></i>Gratuit</span></div>
+  <div class="lanes">
+    ${lane('p', 'Prospection', 'Un dirigeant de votre réseau', `Exemple : Claire, directrice d’hôtel, reçoit le lien de ${f}.`, P)}
+    ${lane('r', 'Relance', 'Un compte que vous visez', 'Exemple : David, UTMB, reçoit une démo préparée pour lui.', R)}
+  </div>
+  <h2 style="font-size:16px;font-weight:600;margin-top:28px">Les règles qui valent partout</h2>
+  <div class="rulesgrid">
+    <div class="card"><h4>Le ton</h4><p>Vouvoiement dans tous les messages. Deux réactions seulement : 👍 sur le premier récit, 😊 (ou 🙏) sur la réponse à la relance. Les « … » restent affichés pendant que LEMO réfléchit.</p></div>
+    <div class="card"><h4>Les limites</h4><p>Une démo et une campagne par personne, ${a.invites} réponses au maximum par campagne. Après la démo, plus aucun appel à l’IA.</p></div>
+    <div class="card"><h4>La confidentialité</h4><p>Le numéro d’un participant n’est jamais transmis au dirigeant et il est effacé à la fin. STOP arrête tout et efface les réponses.</p></div>
+    <div class="card"><h4>Vos alertes</h4><p>Une notification à chaque démo terminée, sans aucun détail confié. La personne apparaît sur la Homepage, à recontacter.</p></div>
+    <div class="card"><h4>Les coûts</h4><p>Une démo complète avec 5 retours : environ 14 appels à l’IA. WhatsApp : 1 000 messages gratuits par mois. Détail dans l’onglet Coûts.</p></div>
+    <div class="card"><h4>Moins de ${a.thinWords} mots ?</h4><p>Si la réponse est trop courte, LEMO le dit et montre son analyse sur un exemple universel, pour que la démo garde son effet.</p></div>
+  </div>`;
+  return shell({ company, active: 'architecture', todo, title: 'Architecture', body });
 }
 
 // Page de connexion aux couleurs de LEMO.

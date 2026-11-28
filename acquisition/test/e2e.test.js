@@ -497,9 +497,11 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   const settings = await fetch(`${base}/settings`, { headers: { cookie } }).then((r) => r.text());
   assert.match(settings, /value="alerte@exemple\.fr"/);
   assert.match(settings, /Enregistré|E-mail d’alerte/);
-  const arch = await fetch(`${base}/settings/architecture`, { headers: { cookie } }).then((r) => r.text());
-  assert.match(arch, /Branche Prospection/);
-  assert.match(arch, /Branche Relance/);
+  const arch = await fetch(`${base}/architecture`, { headers: { cookie } }).then((r) => r.text());
+  assert.match(arch, /<h1>Architecture<\/h1>/);
+  assert.match(arch, /class="lane p"/);
+  assert.match(arch, /class="lane r"/);
+  assert.match(arch, /href="\/architecture"/);
   assert.match(arch, /Comité de direction/);
 
   // Connexion aux couleurs de LEMO
