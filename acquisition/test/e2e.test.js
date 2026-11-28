@@ -660,17 +660,19 @@ test('le fondateur peut refaire la démo pour ses tests', async () => {
 
 test('relance : compte préparé dans le CRM, démo personnalisée, campagne prête pour son public, à part du test A/B', async () => {
   const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
-  const form = new URLSearchParams({ org: 'UTMB', first_name: 'David', role: 'Direction expérience', phone: '33600112233', audience: 'les bénévoles et les professionnels du territoire', context: 'Veut voir le ressenti terrain pendant la course.' });
+  const form = new URLSearchParams({ org: 'UTMB', first_name: 'David', role: 'Direction expérience', phone: '33600112233', audience: 'les bénévoles et les professionnels du territoire', pain: 'Aucun retour des bénévoles pendant la course, seulement un bilan des semaines après.', context: 'Renouvellement 2027 en jeu.' });
   const created = await fetch(`${base}/relances`, { method: 'POST', redirect: 'manual', headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form });
   assert.equal(created.status, 303);
   const r = await one(`select * from relances where org='UTMB'`);
   assert.match(r.code, /^[A-Z0-9]{6}$/);
   assert.ok(r.moment_question && r.campaign_question, 'questions rédigées par LEMO si laissées vides');
+  assert.ok(r.campaign_pitch, 'douleur renseignée : la phrase « pourquoi cette campagne » est rédigée');
 
   const list = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
   assert.match(list, /<h1>Relances<\/h1>/);
   assert.match(list, /UTMB/);
   assert.match(list, /Pas encore envoyé/);
+  assert.match(list, /<h3>Sa douleur<\/h3><p>Aucun retour des bénévoles/);
   assert.match(list, new RegExp(`wa\\.me/33600112233\\?text=Bonjour%20David`), 'envoi du lien depuis le WhatsApp du fondateur');
 
   // La page du lien : on connaît déjà son prénom
@@ -699,6 +701,8 @@ test('relance : compte préparé dans le CRM, démo personnalisée, campagne pr�
   assert.match(last, /Nous avons préparé une campagne pour UTMB\./);
   assert.match(last, new RegExp(`La question :\\* « ${r.campaign_question.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} »`));
   assert.match(last, /\[Envoyer la campagne\] .*\/go\/c\/[A-Z0-9]{6}$/);
+  assert.ok(last.includes(r.campaign_pitch), 'la campagne est reliée à sa douleur');
+  assert.ok(outs.some((o) => /^\*Et pour UTMB\*\n/.test(o.split('\n\n').find((b) => b.startsWith('*Et pour')) || '')), 'la synthèse relie son moment à l’enjeu du compte');
 
   // Hors Early adopters et hors test A/B ; suivi dans Relances
   const crm = await fetch(`${base}/prospection?f=all`, { headers: { cookie } }).then((x) => x.text());

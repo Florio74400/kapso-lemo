@@ -124,7 +124,8 @@ export async function receiveExperience(msg, member) {
     return 'onboarding_unreadable';
   }
   react(msg, '👍'); // premier récit : un pouce
-  const { question } = await blindSpotQuestion({ experience: text, firstName: member.first_name, register: 'vous' });
+  const relance = member.relance_id ? await one('select org, pain from relances where id=$1', [member.relance_id]) : null;
+  const { question } = await blindSpotQuestion({ experience: text, firstName: member.first_name, register: 'vous', account: relance?.pain ? relance : null });
   await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', updated_at=now() where id=$1`, [member.id, text, question]);
   await reply(msg.phone, question);
   return 'onboarding_experience';
@@ -152,9 +153,11 @@ export async function receiveBlindspot(msg, member) {
   }
   react(msg, smileyFor(answer)); // réponse à la relance : un sourire (ou une réaction d'écoute)
   const thin = words(member.experience) + words(answer) < THIN_WORDS;
-  const relance = member.relance_id ? await one('select org, audience, context from relances where id=$1', [member.relance_id]) : null;
+  const relance = member.relance_id ? await one('select org, audience, pain from relances where id=$1', [member.relance_id]) : null;
   const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin, sector: member.sector, relance });
   report.thin = thin && Boolean(report.example);
+  if (relance?.pain && report.account_link) report.account_org = relance.org;
+  else report.account_link = null;
   report.quote = report.thin ? null : verifiedQuote(report.quote, member.experience, answer);
   let code = member.invite_code;
   for (let i = 0; !code && i < 5; i++) {
@@ -184,6 +187,7 @@ export function synthesisMessage(r) {
   return [
     r.business_context ? `_Votre moment est personnel. Transposons-le ${r.business_context}, là où une entreprise vend l'expérience._` : null,
     ['*Vu par LEMO, à chaud*', ...lines.map((l) => `*${l.label} :* ${l.text}`), r.quote ? `_« ${r.quote} »_` : null].filter(Boolean).join('\n'),
+    r.account_link && r.account_org ? [`*Et pour ${r.account_org}*`, r.account_link].join('\n') : null,
     [
       '*Enquête de satisfaction, à J+4*',
       `Il aurait fallu retrouver le mail, ouvrir le lien, vous souvenir et remplir le questionnaire. Réponse type : *${r.survey_score}/10*, « ${comment} ». ${r.survey_lost || ''}`.trim(),

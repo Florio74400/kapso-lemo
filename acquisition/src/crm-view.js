@@ -563,8 +563,9 @@ export function relancesView({ company, relances, todo, base, invite }) {
   </div>
   <div class="detail">
     <div>
+      ${r.pain ? `<h3>Sa douleur</h3><p>${esc(r.pain)}</p>` : '<h3>Sa douleur</h3><p class="note">Pas encore renseignée : la démo reste générique. <a href="/relances/' + esc(r.id) + '">La compléter</a></p>'}
       <h3>Sa démo commence par</h3><p class="quote">${esc(r.moment_question)}</p>
-      <h3>Puis la campagne pour ${esc(r.audience)}</h3><p class="quote">${esc(r.campaign_question)}</p>
+      <h3>Puis la campagne pour ${esc(r.audience)}</h3><p class="quote">${esc(r.campaign_question)}</p>${r.campaign_pitch ? `<p>${esc(r.campaign_pitch)}</p>` : ''}
       ${r.report?.lemo_lines ? `<h3>Vu par LEMO</h3><p>${r.report.lemo_lines.slice(0, 3).map((l) => `<strong>${esc(l.label)} :</strong> ${esc(l.text)}`).join('<br>')}</p>` : ''}
       <h3>Suivi</h3><p>${r.participants} participant${r.participants > 1 ? 's' : ''} · ${r.answers} retour${r.answers > 1 ? 's' : ''} complet${r.answers > 1 ? 's' : ''}</p>
     </div>
@@ -599,11 +600,13 @@ export function relanceFormView({ company, r = {}, error = '', todo }) {
     ${f('role', 'Rôle', 'Facultatif.', 'input', 'Directeur de l’expérience')}
     ${f('phone', 'Son numéro WhatsApp', 'Facultatif, format international sans le + : pour lui envoyer le lien en une touche.', 'input', '33612345678')}
     ${f('audience', 'Son public pour la campagne', 'À qui il fera vivre LEMO : ses bénévoles, ses invités VIP, son équipe…', 'input', 'les bénévoles et les professionnels du territoire')}
-    ${f('context', 'Ce que vous savez du compte', 'Jamais montré tel quel : sert à adapter les questions. Ne mettez que des faits.', 'textarea', 'Échanges, enjeux, ce qu’il veut voir…')}
+    ${f('pain', 'Sa douleur et ce qui compte pour lui', 'Lu par l’IA pendant toute sa démo : elle oriente la relance, relie sa synthèse à cet enjeu et lit les retours de sa campagne sous cet angle. N’écrivez rien que vous ne lui diriez pas en face.', 'textarea', 'Ex : atteindre les invités VIP des marques en loge, dont personne n’a les coordonnées. Prétexte : la marque leur envoie un lien WhatsApp avec les dernières infos de la soirée.')}
+    ${f('context', 'Notes internes', 'Jamais lues pendant la démo : historique, prochaines étapes, précautions.', 'textarea', 'Échanges, montant, qui est dans la boucle…')}
     ${f('moment_question', 'Question qui ouvre sa démo', 'Vide = rédigée par LEMO.', 'textarea')}
     ${f('campaign_title', 'Titre de la campagne', 'Vide = rédigé par LEMO.')}
     ${f('campaign_subject', 'Sujet dans le message transféré', 'Ex : « votre dernière soirée en loge à l’Accor Arena ». Vide = rédigé par LEMO.')}
     ${f('campaign_question', 'Question posée à son public', 'Vide = rédigée par LEMO.', 'textarea')}
+    ${f('campaign_pitch', 'Pourquoi cette campagne', 'Une ou deux phrases affichées sous la campagne, qui la relient à sa douleur. Vide = rédigée par LEMO si la douleur est remplie.', 'textarea')}
     <div><button class="wa" type="submit">${r.id ? 'Enregistrer' : 'Créer la relance'}</button> <a class="ghost" href="/relances" style="margin-left:8px">Annuler</a></div>
   </form>`;
   return shell({ company, active: 'relances', todo, title: 'Relances', body });

@@ -218,13 +218,14 @@ export async function participantAnswer(msg, r) {
   }
   if (r.state === 'awaiting_answer') {
     react(msg, '👍');
-    const { question } = await blindSpotQuestion({ experience: text, register: 'vous' });
+    const account = await accountOf(r.member_id);
+    const { question } = await blindSpotQuestion({ experience: text, register: 'vous', account, participant: true });
     await query(`update campaign_responses set answer=$2, followup=$3, state='awaiting_followup' where id=$1`, [r.id, text, question]);
     await reply(msg.phone, question);
     return 'participant_answer';
   }
   react(msg, smileyFor(text));
-  const report = await campaignResponseAnalysis({ topic: r.topic, question: r.question, answer: r.answer, followup: r.followup, followupAnswer: text });
+  const report = await campaignResponseAnalysis({ topic: r.topic, question: r.question, answer: r.answer, followup: r.followup, followupAnswer: text, account: await accountOf(r.member_id) });
   report.quote = verifiedQuote(report.quote, r.answer, text);
   await query(`update campaign_responses set followup_answer=$2, analysis=$3, state='done', completed_at=now(), phone=null where id=$1`, [r.id, text, JSON.stringify(report)]);
   await logEvent(r.member_id, trackVariant(r), 'participant_done');
@@ -238,6 +239,12 @@ export async function participantAnswer(msg, r) {
   );
   await notifyLeader(r, report);
   return 'participant_done';
+}
+
+// Campagne lancée depuis une relance : l'enjeu du compte (sa douleur) oriente la relance et l'analyse des retours.
+async function accountOf(memberId) {
+  const a = await one('select r.org, r.pain from members m join relances r on r.id=m.relance_id where m.id=$1', [memberId]);
+  return a?.pain ? a : null;
 }
 
 // Le retour arrive au dirigeant sur WhatsApp, s'il a écrit à LEMO dans les dernières 24 h (règle WhatsApp).

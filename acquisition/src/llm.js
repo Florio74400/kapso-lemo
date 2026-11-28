@@ -347,7 +347,12 @@ export const BlindSpotQuestion = z.object({
   question: z.string().describe('La relance : une question, ou deux très courtes liées, 30 mots maximum, au registre demandé (vouvoiement par défaut).'),
 });
 
-export async function blindSpotQuestion({ experience, firstName, register = 'vous' }) {
+// Enjeu du compte (relance) : oriente sans jamais être cité ni montrer qu'on le connaît.
+const accountHint = (account, participant = false) => account?.pain
+  ? `\nEnjeu de ${account.org}, connu du fondateur (ne le cite jamais, ne dis jamais que tu le connais) : ${account.pain}\nSi le récit s'y prête, oriente la relance vers un détail concret qui éclaire cet enjeu${participant ? ' (la personne répond à une campagne de ' + account.org + ')' : ''}. Sinon, ignore-le et suis le récit.`
+  : '';
+
+export async function blindSpotQuestion({ experience, firstName, register = 'vous', account = null, participant = false }) {
   if (llmMode() === 'simulated') {
     return { question: register === 'vous' ? "À quel instant précis votre ressenti a-t-il basculé ? Racontez ce qui s'est passé juste avant, même un détail." : "À quel instant précis ça a basculé ? Raconte-moi ce qui s'est passé juste avant, même un détail qui te paraît anodin." };
   }
@@ -358,7 +363,7 @@ export async function blindSpotQuestion({ experience, firstName, register = 'vou
 - Récit riche : creuse UN point précis de son récit. Par exemple l'instant exact où le ressenti a basculé, un détail concret (un geste, une phrase, une attente, un lieu), ce qu'elle espérait sans le dire, ce que ça a changé pour la suite de sa journée.
 - Récit vague ou très court : ne demande pas « peux-tu développer ». Pose une question précise et concrète sur un aspect typique de ce genre de moment (l'accueil, l'attente, une personne, l'ambiance, ce qui a fait la différence), qui donne envie de raconter.
 À éviter : « Comment t'es-tu senti ? », « Peux-tu en dire plus ? », toute question fermée (oui/non) ou à note.
-Une question, ou deux très courtes liées. 30 mots maximum. ${register === 'vous' ? 'Vouvoiement' : 'Tutoiement'}, ton chaleureux et sobre, sans emoji, sans tiret long (—) ni moyen (–).
+Une question, ou deux très courtes liées. 30 mots maximum. ${register === 'vous' ? 'Vouvoiement' : 'Tutoiement'}, ton chaleureux et sobre, sans emoji, sans tiret long (—) ni moyen (–).${accountHint(account, participant)}
 ${GROUNDING}`,
     `<recit>${experience}</recit>`,
   );
@@ -378,6 +383,7 @@ export const ExperienceReport = z.object({
   quote: z.string().nullable().describe('Extrait COPIÉ MOT POUR MOT du récit, 15 mots maximum. null si rien de parlant ou si on analyse un exemple.'),
   business_context: z.string().nullable().describe('null si le moment se passe déjà chez une entreprise qui vend une expérience (commerce, hôtel, restaurant, transport, rendez-vous pro…). Sinon (moment privé : douche chez un ami, dîner en famille…), le lieu marchand le plus proche, introduit par « à » ou « dans », 6 mots maximum. Ex : « à un hôtel ou un spa ».'),
   lemo_lines: z.array(Line).describe('Exactement 3 lignes « Vu par LEMO », dans cet ordre : Ressenti (le début et la fin), Bascule, Angle mort. Si business_context est rempli, l’angle mort dit ce que l’entreprise de ce lieu apprendrait.'),
+  account_link: z.string().nullable().describe('UNIQUEMENT si un enjeu du compte est fourni : 2 phrases, 45 mots maximum, vouvoiement, qui relient ce moment à cet enjeu et disent ce que LEMO changerait pour son public. Concret, jamais « votre douleur » ni « votre problème ». null sinon.'),
   survey_score: z.number().int().describe('Note sur 10 typique qu’une personne donnerait à J+4 pour ce type de moment.'),
   survey_comment: z.string().describe('Commentaire typique à J+4, 5 mots maximum, banal (ex : « Bien, rien à signaler. »).'),
   survey_lost: z.string().describe('Ce que l’enquête à J+4 aurait perdu : une phrase de 20 mots maximum, vouvoiement, qui cite 2 éléments concrets du récit. Ex : « La pression des frais déjà engagés et l’enjeu de votre rémunération auraient disparu. »'),
@@ -401,6 +407,7 @@ export async function experienceReport({ experience, followup, answer, firstName
       survey_score: 7,
       survey_comment: 'Bien, rien à signaler.',
       business_context: null,
+      account_link: relance?.pain ? `Ce que vous venez de vivre, ${relance.audience} le vivent aussi, sans que personne ne le sache. Avec LEMO, ce moment vous arrive à chaud.` : null,
       survey_lost: 'La tension du début et le déclic qui a tout changé auraient disparu.',
       founder_message: `Bonjour ${firstName || ''}, c’est Florio, fondateur de LEMO. Merci pour votre moment, votre déclic m’a parlé. Si cela éveille votre intérêt, seriez-vous disponible pour en discuter ?`.replace('Bonjour ,', 'Bonjour,'),
     };
@@ -411,7 +418,7 @@ export async function experienceReport({ experience, followup, answer, firstName
 ${thin ? `Le récit est trop maigre pour une analyse honnête. Imagine un exemple d'expérience bref (25 mots maximum), universel, valable pour tous les secteurs, si possible dans l'esprit du peu qu'elle a dit, et mets-le dans « example ». Puis analyse CET exemple (pas son récit), en t'adressant à elle comme si elle l'avait vécu (« vous »). quote = null.` : 'example = null.'}
 Extrais ce que LEMO capte pendant l'expérience : émotions et moments, point de bascule, angle mort, signaux concrets, une citation exacte.
 LEMO est un outil pour les entreprises : si le moment est privé et ne correspond à aucune expérience qu'une entreprise vend, transpose-le au lieu marchand le plus proche (business_context) et raisonne comme cette entreprise pour l'angle mort et l'enquête à J+4.
-${sector === 'collaborateurs' ? "La personne s'intéresse à l'expérience collaborateur : l'angle mort parle de ce qu'un manager ou une direction RH apprendrait. Pour un moment de travail, business_context = null." : ''}${sector === 'direction' ? "La personne s'intéresse aux comités de direction et aux boards : l'angle mort parle de ce qu'un président ou un dirigeant apprendrait sur la dynamique de sa réunion. Pour une réunion, business_context = null. L'« enquête à J+4 » correspond alors à l'évaluation habituelle après coup (tour de table, questionnaire d'évaluation du conseil)." : ''}${relance ? `Contexte (ne pas citer tel quel) : démo préparée pour ${relance.org}, dont le public est : ${relance.audience}.` : ''}
+${sector === 'collaborateurs' ? "La personne s'intéresse à l'expérience collaborateur : l'angle mort parle de ce qu'un manager ou une direction RH apprendrait. Pour un moment de travail, business_context = null." : ''}${sector === 'direction' ? "La personne s'intéresse aux comités de direction et aux boards : l'angle mort parle de ce qu'un président ou un dirigeant apprendrait sur la dynamique de sa réunion. Pour une réunion, business_context = null. L'« enquête à J+4 » correspond alors à l'évaluation habituelle après coup (tour de table, questionnaire d'évaluation du conseil)." : ''}${relance ? `Contexte (ne pas citer tel quel) : démo préparée pour ${relance.org}, dont le public est : ${relance.audience}.` : ''}${relance?.pain ? `\nEnjeu de ${relance.org}, connu du fondateur : ${relance.pain}\nRemplis account_link : relie le moment raconté à cet enjeu, comme le ferait un conseiller qui connaît le dossier, et montre ce que LEMO changerait pour ${relance.audience}. Ne recopie pas l'enjeu, ne dis jamais « votre douleur ». Les 3 lignes « Vu par LEMO » restent sur le récit.` : '\naccount_link = null.'}
 Vouvoie toujours la personne.
 Puis ce qu'une enquête de satisfaction envoyée 4 jours après obtient TYPIQUEMENT pour ce genre de moment (note et commentaire banal) : le souvenir lisse le vécu.
 Les lignes sont lues sur WhatsApp : phrases complètes, concrètes, professionnelles, pas télégraphiques, sans emoji, sans gras.
@@ -456,7 +463,7 @@ export const CampaignResponse = z.object({
   quote: z.string().nullable().describe('Extrait COPIÉ MOT POUR MOT de la réponse, 15 mots maximum. null si rien de parlant.'),
 });
 
-export async function campaignResponseAnalysis({ topic, question, answer, followup, followupAnswer }) {
+export async function campaignResponseAnalysis({ topic, question, answer, followup, followupAnswer, account = null }) {
   if (llmMode() === 'simulated') {
     return {
       lemo_lines: [
@@ -471,7 +478,7 @@ export async function campaignResponseAnalysis({ topic, question, answer, follow
     CampaignResponse,
     `Tu es LEMO, moteur d'analyse émotionnelle en temps réel. Un dirigeant a lancé une mini-campagne pour recueillir à chaud le ressenti de quelques personnes sur un sujet. Une personne vient de répondre (une question, puis une relance).
 Rédige 3 lignes pour LE DIRIGEANT, qui lit le retour de quelqu'un d'autre : jamais « tu » ni « vous », jamais « il » ni « elle », aucun accord masculin ou féminin. Préfère des formulations nominales (ex : « Curiosité au début, conviction à la fin »).
-Reste sur le sujet du dirigeant : l'angle mort dit ce que ce retour lui apprend sur SON sujet, qu'une enquête de satisfaction classique n'aurait pas capté. Ne transpose jamais vers une autre entreprise. Si la réponse sort du sujet, dis-le simplement.
+Reste sur le sujet du dirigeant : l'angle mort dit ce que ce retour lui apprend sur SON sujet, qu'une enquête de satisfaction classique n'aurait pas capté. Ne transpose jamais vers une autre entreprise. Si la réponse sort du sujet, dis-le simplement.${account?.pain ? `\nEnjeu de ${account.org}, connu du fondateur : ${account.pain}\nSi ce retour éclaire cet enjeu, l'angle mort le dit concrètement, sans recopier l'enjeu.` : ''}
 Phrases courtes, concrètes, professionnelles. Sans emoji, sans tiret long (—) ni moyen (–).
 ${GROUNDING}`,
     `<sujet_du_dirigeant>${topic}</sujet_du_dirigeant>\n<question>${question}</question>\n<reponse>${answer}</reponse>\n<relance>${followup}</relance>\n<reponse_relance>${followupAnswer}</reponse_relance>`,
@@ -484,15 +491,17 @@ export const RelanceDraft = z.object({
   campaign_title: z.string().describe('Le sujet de la campagne en 2 à 6 mots.'),
   campaign_subject: z.string().describe('Le sujet tel qu’écrit dans le message transféré, avec article, 12 mots maximum. Ex : « votre dernière soirée en loge à l’Accor Arena ».'),
   campaign_question: z.string().describe('LA question posée à son public : ouverte, sur un moment précis et récent, qui fait raconter à chaud, 25 mots maximum, vouvoiement.'),
+  campaign_pitch: z.string().nullable().describe('UNIQUEMENT si une douleur est fournie : 1 ou 2 phrases, 40 mots maximum, vouvoiement, qui disent comment cette campagne y répond (le mécanisme concret, le prétexte d’envoi). Jamais « votre douleur ». null sinon.'),
 });
 
-export async function relanceDraft({ org, firstName, role, audience, context }) {
+export async function relanceDraft({ org, firstName, role, audience, pain = null, context }) {
   if (llmMode() === 'simulated') {
     return {
       moment_question: `Pensez à un moment marquant récent chez ${org} : pouvez-vous me le décrire ? Par écrit ou en vocal.`,
       campaign_title: `Retours ${audience}`.slice(0, 40),
       campaign_subject: `votre dernier moment avec ${org}`,
       campaign_question: `Racontez-nous votre dernier moment avec ${org} : qu’est-ce qui vous a le plus marqué, et qu’avez-vous ressenti ?`,
+      campaign_pitch: pain ? `Cette campagne montre comment LEMO touche ${audience}, là où vous n'avez aucun retour aujourd'hui.` : null,
     };
   }
   return structured(
@@ -500,7 +509,8 @@ export async function relanceDraft({ org, firstName, role, audience, context }) 
     `Tu es LEMO, moteur d'analyse émotionnelle en temps réel par WhatsApp. Le fondateur prépare une démo pour un prospect précis.
 La démo se fait en deux temps : la personne vit d'abord LEMO elle-même (moment_question, sur son propre monde), puis transfère une campagne déjà rédigée à son public (campaign_*).
 Tout au vouvoiement. Concret, sans jargon, sans emoji, sans tiret long (—) ni moyen (–). N'invente aucun fait sur l'organisation : appuie-toi uniquement sur la fiche.
+La douleur du prospect (si fournie) est le cœur de la démo : la question d'ouverture et la campagne doivent la mettre en scène, et campaign_pitch dit en clair comment la campagne y répond. Sans douleur : campaign_pitch = null.
 ${GROUNDING}`,
-    `<organisation>${org}</organisation>\n<prenom>${firstName}</prenom>\n<role>${role || ''}</role>\n<public_de_la_campagne>${audience}</public_de_la_campagne>\n<contexte>${context || ''}</contexte>`,
+    `<organisation>${org}</organisation>\n<prenom>${firstName}</prenom>\n<role>${role || ''}</role>\n<public_de_la_campagne>${audience}</public_de_la_campagne>\n<douleur>${pain || ''}</douleur>\n<contexte>${context || ''}</contexte>`,
   );
 }

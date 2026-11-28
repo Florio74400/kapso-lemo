@@ -34,19 +34,22 @@ export async function saveRelance(input, id = null) {
     role: clean(input.role, 120) || null,
     phone: clean(input.phone, 30).replace(/[^0-9]/g, '') || null,
     audience: clean(input.audience, 200),
+    pain: clean(input.pain, 2000) || null,
     context: clean(input.context, 3000) || null,
     moment_question: clean(input.moment_question, 400),
     campaign_title: clean(input.campaign_title, 80),
     campaign_subject: clean(input.campaign_subject, 160),
     campaign_question: clean(input.campaign_question, 400),
+    campaign_pitch: clean(input.campaign_pitch, 400) || null,
   };
   if (!f.org || !f.first_name || !f.audience) throw new Error('Organisation, prénom et public sont obligatoires.');
-  if (!f.moment_question || !f.campaign_question || !f.campaign_title || !f.campaign_subject) {
-    const d = await relanceDraft({ org: f.org, firstName: f.first_name, role: f.role, audience: f.audience, context: f.context });
+  if (!f.moment_question || !f.campaign_question || !f.campaign_title || !f.campaign_subject || (f.pain && !f.campaign_pitch)) {
+    const d = await relanceDraft({ org: f.org, firstName: f.first_name, role: f.role, audience: f.audience, pain: f.pain, context: f.context });
     f.moment_question ||= d.moment_question;
     f.campaign_title ||= d.campaign_title;
     f.campaign_subject ||= d.campaign_subject;
     f.campaign_question ||= d.campaign_question;
+    if (f.pain) f.campaign_pitch ||= d.campaign_pitch || null;
   }
   const cols = Object.keys(f);
   if (id) {
@@ -121,7 +124,7 @@ export async function relanceEnding(member, phone) {
   await logEvent(member.id, 'R', 'campaign_created');
   await reply(
     phone,
-    `*À vous de le faire vivre*\nNous avons préparé une campagne pour ${r.org}.\n*Pour :* ${r.audience}\n*Sujet :* ${c.title}\n*La question :* « ${c.question} »\n\nTouchez le bouton et choisissez une ou plusieurs personnes, ${member.invites_total || 5} au maximum : le message est prêt. Les premiers retours arrivent en quelques minutes, ici, sans leur numéro.`,
+    `*À vous de le faire vivre*\nNous avons préparé une campagne pour ${r.org}.\n*Pour :* ${r.audience}\n*Sujet :* ${c.title}\n*La question :* « ${c.question} »${r.campaign_pitch ? `\n\n${r.campaign_pitch}` : ''}\n\nTouchez le bouton et choisissez une ou plusieurs personnes, ${member.invites_total || 5} au maximum : le message est prêt. Les premiers retours arrivent en quelques minutes, ici, sans leur numéro.`,
     { cta: { text: 'Envoyer la campagne', url: `${config.publicUrl}/go/c/${c.code}`, footer: `${member.invites_total || 5} personnes maximum · sans leur numéro` } },
   );
 }
