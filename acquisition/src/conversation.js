@@ -143,8 +143,8 @@ async function route(msg) {
   const campaignCode = text.match(campaigns.CAMPAIGN_RE)?.[1];
   if (campaignCode) return campaigns.participantStart(msg, campaignCode);
   // Relance : lien préparé par le fondateur pour un compte (« … (relance ABC123) »)
-  const relanceCode = text.match(relances.RELANCE_RE)?.[1];
-  if (relanceCode) return relances.welcomeRelance(msg, relanceCode);
+  const relanceMatch = text.match(relances.RELANCE_RE);
+  if (relanceMatch && (/relance/i.test(relanceMatch[0]) || (await relances.relanceExists(relanceMatch[1])))) return relances.welcomeRelance(msg, relanceMatch[1]);
   // Accueil des early adopters (« Hey LEMO, c'est Florio ! »), puis leur première expérience
   if (onboarding.HEY_RE.test(text)) {
     // Une seule démo par personne (le fondateur peut recommencer pour ses tests)

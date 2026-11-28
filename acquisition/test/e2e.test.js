@@ -741,7 +741,7 @@ test('relance en scénario sur mesure : réglé dans le CRM avec l’IA, vécu c
   // WhatsApp : l'assistant de la marque accueille, puis questions à chaud et le lendemain
   const T = '33600445566';
   const outsOf = async (phone) => (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)])).map((x) => x.body);
-  await say(T, `Hey LEMO, c'est Théo ! (relance ${r.code})`);
+  await say(T, `Hey LEMO, c'est Théo ! (${r.code})`);
   let outs = await outsOf(T);
   assert.match(outs[0], /^Bonjour Théo, je suis l’assistant de Plenitude Arena\./);
   const questions = s.scenario.filter((x) => x.kind === 'question');

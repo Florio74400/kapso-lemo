@@ -11,7 +11,7 @@ import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
 import { prospectionView, homeView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView } from './crm-view.js';
-import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance } from './relances.js';
+import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText } from './relances.js';
 import { costReport } from './costs.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
@@ -140,7 +140,7 @@ export function createApp() {
     const r = await one('select id, code, first_name, org from relances where code=$1', [String(req.params.code).toUpperCase()]);
     if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
     if (!isPreviewBot(req) && req.query.demo !== '1') await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);
-    const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(`Hey LEMO, c'est ${r.first_name} ! (relance ${r.code})`)}`;
+    const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(relanceText(r))}`;
     res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: r }));
   });
 

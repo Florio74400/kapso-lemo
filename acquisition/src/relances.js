@@ -23,7 +23,12 @@ async function uniqueCode(table) {
   throw new Error('code introuvable');
 }
 
-export const RELANCE_RE = /\(relance\s+([A-Z0-9]{6})\)/i;
+// Message prérempli : « Hey LEMO, c'est Théo ! (ABC123) ». L'ancien format « (relance ABC123) » reste reconnu.
+export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{6})\)/;
+export const relanceText = (r) => `Hey LEMO, c'est ${r.first_name} ! (${r.code})`;
+export async function relanceExists(code) {
+  return Boolean(await one('select 1 from relances where code=$1', [String(code).toUpperCase()]));
+}
 const clean = (v, n = 2000) => String(v ?? '').trim().slice(0, n);
 
 // ---------- Côté CRM ----------
