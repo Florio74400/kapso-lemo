@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 
 const FONTS = [300, 500, 700].map((w) => new URL(`../public/fonts/montserrat-${w}.ttf`, import.meta.url).pathname);
-const mark = fs.readFileSync(new URL('../public/lemo-mark.svg', import.meta.url), 'utf8').replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+const markFile = fs.readFileSync(new URL('../public/lemo-mark.svg', import.meta.url), 'utf8');
+const MARK_VIEWBOX = markFile.match(/viewBox="([^"]+)"/)[1];
+const mark = markFile.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
 const xml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const INK = '#1A1A1A';
@@ -31,7 +33,7 @@ export function dashboardSvg(d = DEMO) {
     t.push(`<text x="${x}" y="${y}" font-family="Montserrat" font-size="${size}" font-weight="${weight}" fill="${color}" ${extra}>${xml(s)}</text>`);
 
   // En-tête
-  t.push(`<svg x="80" y="76" width="112" height="36" viewBox="0 0 864 278"><g fill="${INK}">${mark}</g></svg>`);
+  t.push(`<svg x="80" y="76" width="112" height="36" viewBox="${MARK_VIEWBOX}"><g fill="${INK}">${mark}</g></svg>`);
   text(1000, 102, 'VUE DIRIGEANT', 18, 700, ACCENT, 'text-anchor="end" letter-spacing="4"');
   text(80, 206, 'Domaine skiable', 40, 700, INK);
   text(80, 258, `${d.total} retours à chaud, en temps réel`, 40, 700, '#9A9AA2');

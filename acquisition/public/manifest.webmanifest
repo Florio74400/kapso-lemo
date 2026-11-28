@@ -1,7 +1,7 @@
 {
   "name": "LEMO Acquisition",
   "short_name": "LEMO",
-  "start_url": "/early-adopters",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",
   "theme_color": "#FFFFFF",

@@ -6,12 +6,12 @@
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { query, one } from './db.js';
-import { reply, recordInbound, phoneHash } from './conversation.js';
+import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from './conversation.js';
 import { relanceDraft } from './llm.js';
 import { forwardMessage, logEvent } from './campaigns.js';
 
 const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900);
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const pause = (ms) => { keepTyping(); return new Promise((r) => setTimeout(r, ms)); }; // les « … » restent affichés entre deux messages
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.randomBytes(6), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
 async function uniqueCode(table) {
@@ -121,7 +121,7 @@ export async function relanceEnding(member, phone) {
   await logEvent(member.id, 'R', 'campaign_created');
   await reply(
     phone,
-    `*À vous de le faire vivre*\nNous avons préparé une campagne pour ${r.org}.\n*Pour :* ${r.audience}\n*Sujet :* ${c.title}\n*La question :* « ${c.question} »\n\nTouchez le bouton et choisissez jusqu'à ${member.invites_total || 5} personnes : le message est prêt. Leurs retours arrivent ici, à chaud, sans leur numéro.`,
-    { cta: { text: 'Envoyer la campagne', url: `${config.publicUrl}/go/c/${c.code}`, footer: `${member.invites_total || 5} personnes · réponses sans numéro` } },
+    `*À vous de le faire vivre*\nNous avons préparé une campagne pour ${r.org}.\n*Pour :* ${r.audience}\n*Sujet :* ${c.title}\n*La question :* « ${c.question} »\n\nTouchez le bouton et choisissez une ou plusieurs personnes, ${member.invites_total || 5} au maximum : le message est prêt. Les premiers retours arrivent en quelques minutes, ici, sans leur numéro.`,
+    { cta: { text: 'Envoyer la campagne', url: `${config.publicUrl}/go/c/${c.code}`, footer: `${member.invites_total || 5} personnes maximum · sans leur numéro` } },
   );
 }

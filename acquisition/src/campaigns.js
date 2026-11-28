@@ -6,12 +6,12 @@
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { query, one } from './db.js';
-import { reply, recordInbound, phoneHash } from './conversation.js';
+import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from './conversation.js';
 import { blindSpotQuestion, campaignDraft, campaignResponseAnalysis } from './llm.js';
 import { verifiedQuote } from './onboarding.js';
 
 const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900);
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const pause = (ms) => { keepTyping(); return new Promise((r) => setTimeout(r, ms)); }; // les « … » restent affichés entre deux messages
 const spoken = (msg) => (msg.kind === 'audio' ? msg.transcript : msg.body)?.trim();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.randomBytes(6), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
@@ -28,12 +28,10 @@ export async function logEvent(memberId, variant, kind) {
   await query('insert into ab_events (member_id, variant, kind) values ($1,$2,$3)', [memberId, variant, kind]).catch((e) => console.error('[ab]', e.message));
 }
 
-// Un parcours sur deux : A, B, A, B… (AB_FORCE=A ou B pour tester une variante précise).
 export async function pickVariant() {
+  // Test A/B arrêté : toute la prospection reçoit l'option B (« Créer ma campagne »). Le code de A reste en sommeil.
   const forced = String(process.env.AB_FORCE || '').toUpperCase();
-  if (forced === 'A' || forced === 'B') return forced;
-  const { n } = await one(`select count(*)::int as n from ab_events where kind='shown'`);
-  return n % 2 === 0 ? 'A' : 'B';
+  return forced === 'A' ? 'A' : 'B';
 }
 
 // ---------- Dernier message du parcours, selon la variante ----------
@@ -51,7 +49,7 @@ export async function sendEnding(member, phone, inviteCode) {
   } else {
     await reply(
       phone,
-      `Merci${name}. Vos ${total} invitations sont débloquées.\n\nUtilisez-les pour lancer votre propre campagne : vous choisissez un sujet, LEMO rédige la question, et ${total} personnes de votre choix vous répondent à chaud, sur WhatsApp.`,
+      `Merci${name}. Vos ${total} invitations sont débloquées.\n\nUtilisez-les pour lancer votre propre campagne : vous choisissez un sujet, LEMO rédige la question, et une ou plusieurs personnes de votre choix (${total} au maximum) vous répondent à chaud, sur WhatsApp.`,
       { buttons: [{ id: 'campaign_start', title: 'Créer ma campagne' }] },
     );
   }
@@ -112,7 +110,7 @@ export async function startCampaign(msg, member) {
   await logEvent(member.id, 'B', 'cta_click');
   await reply(
     msg.phone,
-    "Très bien. Sur quel moment voulez-vous le ressenti de vos 5 personnes ?\n\nPar exemple : l'accueil de votre restaurant ce midi, la réunion d'équipe de ce matin, la livraison d'une commande client. En une phrase, par écrit ou en vocal.",
+    "Très bien. Sur quel moment voulez-vous leur ressenti ?\n\nPar exemple : l'accueil de votre restaurant ce midi, la réunion d'équipe de ce matin, la livraison d'une commande client. En une phrase, par écrit ou en vocal.",
   );
   return 'campaign_start';
 }
@@ -140,8 +138,8 @@ export async function receiveTopic(msg, member) {
   const n = member.invites_total;
   await reply(
     msg.phone,
-    `*Votre campagne est prête*\n*Sujet :* ${draft.title}\n*La question :* « ${draft.question} »\n\nTouchez le bouton et choisissez jusqu'à ${n} personnes : le message est prêt. Leurs retours arrivent ici, à chaud, sans leur numéro.`,
-    { cta: { text: 'Envoyer la campagne', url: `${config.publicUrl}/go/c/${code}`, footer: `${n} personnes · réponses sans numéro` } },
+    `*Votre campagne est prête*\n*Sujet :* ${draft.title}\n*La question :* « ${draft.question} »\n\nTouchez le bouton et choisissez une ou plusieurs personnes, ${n} au maximum : le message est prêt. Les premiers retours arrivent en quelques minutes, ici, sans leur numéro.`,
+    { cta: { text: 'Envoyer la campagne', url: `${config.publicUrl}/go/c/${code}`, footer: `${n} personnes maximum · sans leur numéro` } },
   );
   return 'campaign_created';
 }
@@ -219,11 +217,13 @@ export async function participantAnswer(msg, r) {
     return 'participant_unreadable';
   }
   if (r.state === 'awaiting_answer') {
+    react(msg, '👍');
     const { question } = await blindSpotQuestion({ experience: text, register: 'vous' });
     await query(`update campaign_responses set answer=$2, followup=$3, state='awaiting_followup' where id=$1`, [r.id, text, question]);
     await reply(msg.phone, question);
     return 'participant_answer';
   }
+  react(msg, smileyFor(text));
   const report = await campaignResponseAnalysis({ topic: r.topic, question: r.question, answer: r.answer, followup: r.followup, followupAnswer: text });
   report.quote = verifiedQuote(report.quote, r.answer, text);
   await query(`update campaign_responses set followup_answer=$2, analysis=$3, state='done', completed_at=now(), phone=null where id=$1`, [r.id, text, JSON.stringify(report)]);

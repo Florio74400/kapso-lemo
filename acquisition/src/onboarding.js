@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { query, one } from './db.js';
-import { reply, recordInbound, phoneHash } from './conversation.js';
+import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from './conversation.js';
 import { notifyNewFeedback } from './notify.js';
 import { sendEnding } from './campaigns.js';
 import { relanceEnding } from './relances.js';
@@ -13,7 +13,7 @@ import { blindSpotQuestion, experienceReport } from './llm.js';
 
 export const INVITES_PER_MEMBER = 5;
 const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900); // rythme entre les messages, comme une vraie conversation
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const pause = (ms) => { keepTyping(); return new Promise((r) => setTimeout(r, ms)); }; // les « … » restent affichés entre deux messages
 
 export const HEY_RE = /^\s*hey\s+lemo\b/i;
 const spoken = (msg) => (msg.kind === 'audio' ? msg.transcript : msg.body)?.trim();
@@ -123,6 +123,7 @@ export async function receiveExperience(msg, member) {
     await reply(msg.phone, "Je n'ai pas pu lire ce message. Racontez-moi ce moment par écrit ou en vocal.");
     return 'onboarding_unreadable';
   }
+  react(msg, '👍'); // premier récit : un pouce
   const { question } = await blindSpotQuestion({ experience: text, firstName: member.first_name, register: 'vous' });
   await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', updated_at=now() where id=$1`, [member.id, text, question]);
   await reply(msg.phone, question);
@@ -149,6 +150,7 @@ export async function receiveBlindspot(msg, member) {
     await reply(msg.phone, "Je n'ai pas pu lire ce message. Vous pouvez me répondre par écrit ou en vocal.");
     return 'onboarding_unreadable';
   }
+  react(msg, smileyFor(answer)); // réponse à la relance : un sourire (ou une réaction d'écoute)
   const thin = words(member.experience) + words(answer) < THIN_WORDS;
   const relance = member.relance_id ? await one('select org, audience, context from relances where id=$1', [member.relance_id]) : null;
   const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin, sector: member.sector, relance });

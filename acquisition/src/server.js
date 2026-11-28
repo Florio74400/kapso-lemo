@@ -10,7 +10,7 @@ import { buildReport } from './report.js';
 import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
-import { earlyAdoptersView, settingsView, loginView, campaignPage, relancesView, relanceFormView } from './crm-view.js';
+import { prospectionView, homeView, settingsView, architectureView, loginView, campaignPage, relancesView, relanceFormView } from './crm-view.js';
 import { saveRelance, listRelances, relanceInvite } from './relances.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
@@ -19,7 +19,7 @@ const isPreviewBot = (req) => {
   const ua = req.get('user-agent') || '';
   return !/Mozilla/.test(ua) || /facebookexternalhit|bot|crawler|preview/i.test(ua); // le robot d'aperçu WhatsApp n'a pas « Mozilla »
 };
-import { INVITES_PER_MEMBER } from './onboarding.js';
+import { INVITES_PER_MEMBER, SECTORS, SECTOR_PROMPT, THIN_WORDS } from './onboarding.js';
 import fs from 'node:fs';
 
 const MARK = fs.readFileSync(new URL('../public/lemo-mark.svg', import.meta.url), 'utf8').replace('fill="#1A1A1A"', 'fill="currentColor"');
@@ -191,7 +191,7 @@ export function createApp() {
     const ip = req.ip;
     const a = loginAttempts.get(ip) || { n: 0, t: Date.now() };
     if (Date.now() - a.t > 15 * 60 * 1000) Object.assign(a, { n: 0, t: Date.now() });
-    if (a.n >= 10) return res.status(429).send(loginView({ logo: MARK, error: 'Trop de tentatives, réessaie dans 15 minutes.' }));
+    if (a.n >= 10) return res.status(429).send(loginView({ logo: MARK, error: 'Trop de tentatives, réessayez dans 15 minutes.' }));
     const c = await one('select * from companies where lower(admin_email)=lower($1)', [req.body.email || '']);
     if (!c || !checkPassword(req.body.password || '', c.admin_password_hash)) {
       a.n++;
@@ -201,7 +201,7 @@ export function createApp() {
     loginAttempts.delete(ip);
     const secure = config.publicUrl.startsWith('https') ? '; Secure' : '';
     res.setHeader('Set-Cookie', `lemo_session=${encodeURIComponent(makeToken(c.id))}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200${secure}`);
-    res.redirect('/early-adopters');
+    res.redirect('/');
   });
   app.get('/logout', (_req, res) => {
     res.setHeader('Set-Cookie', 'lemo_session=; Path=/; Max-Age=0');
@@ -229,8 +229,6 @@ export function createApp() {
 
   const ownCollection = (req) => one('select * from collections where id=$1 and company_id=$2', [req.params.id, req.company.id]);
 
-  // L'outil d'acquisition s'ouvre sur les early adopters (les anciennes collectes ne sont plus affichées).
-  app.get('/', auth, (_req, res) => res.redirect('/early-adopters'));
   app.get('/collections', auth, async (req, res) => {
     const collections = await query(
       `select c.*, (select count(*)::int from feedbacks f where f.collection_id=c.id) as n,
@@ -315,49 +313,67 @@ export function createApp() {
     done: `m.track='prospection' and m.contacted_at is not null and m.opted_out_at is null`,
     all: `m.track='prospection'`,
   };
-  app.get('/early-adopters', auth, async (req, res) => {
-    const filter = MEMBER_FILTERS[req.query.f] ? req.query.f : 'todo';
-    const funnel = await one(`select
-      (select count(*)::int from invite_events where kind='view') as views,
-      (select count(*)::int from invite_events where kind='continue') as continues,
-      (select count(*)::int from members where track='prospection') as hey,
-      (select count(*)::int from members where track='prospection' and (experience is not null or opted_out_at is not null)) as told,
-      (select count(*)::int from members where track='prospection' and report is not null) as reported,
-      (select count(*)::int from members where invited_by is not null) as invited`);
-    const counts = await one(`select ${Object.entries(MEMBER_FILTERS).map(([k, w]) => `count(*) filter (where ${w})::int as ${k}`).join(', ')} from members m`);
-    const members = await query(`select m.*, i.first_name as inviter,
+  // Personnes + leurs campagnes et retours (pour les fiches dépliables).
+  async function loadMembers(where, limit = 300) {
+    const members = await query(`select m.*, i.first_name as inviter, rl.org as relance_org,
         (select count(*)::int from members x where x.invited_by=m.id) as invited_count,
         (select string_agg(coalesce(x.first_name, 'sans prénom'), ', ' order by x.created_at) from members x where x.invited_by=m.id) as invitees
-      from members m left join members i on i.id=m.invited_by
-      where ${MEMBER_FILTERS[filter]} order by m.updated_at desc limit 300`);
+      from members m left join members i on i.id=m.invited_by left join relances rl on rl.id=m.relance_id
+      where ${where} order by m.updated_at desc limit ${limit}`);
     for (const m of members) if (typeof m.report === 'string') m.report = JSON.parse(m.report);
-    // Campagnes (variante B) et leurs réponses, pour les personnes affichées
     const ids = members.map((m) => m.id);
     const camps = ids.length ? await query(`select * from campaigns where member_id = any($1::uuid[]) order by created_at desc`, [ids]) : [];
     const resps = camps.length ? await query(`select campaign_id, state, analysis, completed_at from campaign_responses where campaign_id = any($1::uuid[]) order by created_at`, [camps.map((c) => c.id)]) : [];
     for (const c of camps) c.responses = resps.filter((r) => r.campaign_id === c.id).map((r) => ({ ...r, analysis: typeof r.analysis === 'string' ? JSON.parse(r.analysis) : r.analysis }));
     for (const m of members) m.campaigns = camps.filter((c) => c.member_id === m.id);
-    // Test A/B : chaque étape, en personnes distinctes (ou en participants pour la suite de B)
-    const ev = Object.fromEntries((await query(`select variant || ':' || kind as k, count(distinct member_id)::int as people, count(*)::int as n from ab_events group by 1`)).map((r) => [r.k, r]));
-    const people = (k) => ev[k]?.people || 0;
-    const times = (k) => ev[k]?.n || 0;
-    const invitesA = await one(`select count(*)::int as arrived, count(*) filter (where x.report is not null)::int as done
-      from members x join members y on y.id=x.invited_by where y.variant='A'`);
-    const ab = {
-      A: { shown: people('A:shown'), click: people('A:cta_click'), arrived: invitesA.arrived, done: invitesA.done, referent: people('A:referent_click') },
-      B: { shown: people('B:shown'), click: people('B:cta_click'), created: people('B:campaign_created'), forwarded: people('B:forward_click'), opened: times('B:participant_open'), started: times('B:participant_start'), done: times('B:participant_done'), referent: people('B:referent_click') },
-    };
+    return members;
+  }
+  const eventPeople = async (variant) => Object.fromEntries((await query(
+    `select kind, count(distinct member_id)::int as people, count(*)::int as n from ab_events where variant=$1 group by kind`, [variant],
+  )).map((r) => [r.kind, r]));
+
+  // Homepage : ce qui demande votre attention, prospection et relances réunies.
+  app.get('/', auth, async (req, res) => {
+    const stats = await one(`select
+      (select count(*)::int from members where report is not null and contacted_at is null and opted_out_at is null) as todo,
+      (select count(*)::int from members where track='prospection' and report is not null) as prospection_done,
+      (select count(*)::int from members where track='relance' and report is not null) as relance_done,
+      (select count(*)::int from relances) as accounts,
+      (select count(*)::int from campaigns) as campaigns,
+      (select count(*)::int from campaign_responses where state='done') as answers,
+      (select count(distinct member_id)::int from ab_events where kind='referent_click') as asked_lemo`);
+    const members = await loadMembers(`m.report is not null and m.contacted_at is null and m.opted_out_at is null`, 50);
+    res.send(homeView({ company: req.company, stats, members, todo: await todoCount() }));
+  });
+  app.get('/early-adopters', auth, (req, res) => res.redirect(301, `/prospection${req.query.f ? `?f=${encodeURIComponent(req.query.f)}` : ''}`));
+
+  // Prospection : lien d'invitation -> secteur -> démo -> campagne (option B) -> retours.
+  app.get('/prospection', auth, async (req, res) => {
+    const filter = MEMBER_FILTERS[req.query.f] ? req.query.f : 'todo';
+    const base = await one(`select
+      (select count(*)::int from invite_events where kind='view') as views,
+      (select count(*)::int from invite_events where kind='continue') as continues,
+      (select count(*)::int from members where track='prospection') as hey,
+      (select count(*)::int from members where track='prospection' and sector is not null) as sector,
+      (select count(*)::int from members where track='prospection' and (experience is not null or opted_out_at is not null)) as told,
+      (select count(*)::int from members where track='prospection' and report is not null) as reported,
+      (select count(*)::int from members where invited_by is not null) as invited`);
+    const ev = await eventPeople('B');
+    const funnel = { ...base, created: ev.campaign_created?.people || 0, forwarded: ev.forward_click?.people || 0, started: ev.participant_start?.n || 0, answers: ev.participant_done?.n || 0, asked: ev.referent_click?.people || 0 };
+    const sectors = Object.fromEntries((await query(`select coalesce(sector,'aucun') as s, count(*)::int as n from members where track='prospection' group by 1`)).map((r) => [r.s, r.n]));
+    const counts = await one(`select ${Object.entries(MEMBER_FILTERS).map(([k, w]) => `count(*) filter (where ${w})::int as ${k}`).join(', ')} from members m`);
+    const members = await loadMembers(MEMBER_FILTERS[filter]);
     // Lien à copier : le lien personnel du fondateur s'il a fait le parcours (ses invités lui sont rattachés), sinon le lien général.
     const owner = (req.company.owner_phones || [])[0];
     const me = owner ? await one('select invite_code from members where phone_hash=$1', [phoneHash(owner)]) : null;
     const inviteUrl = `${config.publicUrl}/i${me?.invite_code ? `/${me.invite_code}` : ''}`;
-    res.send(earlyAdoptersView({ company: req.company, funnel, members, counts, filter, inviteUrl, ab }));
+    res.send(prospectionView({ company: req.company, funnel, sectors, members, counts, filter, inviteUrl }));
   });
   // Ajouter des invitations à une personne (+1, +5). On reste en nombre limité : 100 au plus.
   app.post('/early-adopters/:id/invites', auth, async (req, res) => {
     const add = Math.min(20, Math.max(1, Number(req.body.add) || 0));
     await query('update members set invites_total=least(100, invites_total+$2) where id::text=$1', [req.params.id, add]);
-    res.redirect(303, req.get('referer')?.includes('/early-adopters') ? req.get('referer') : '/early-adopters?f=all');
+    res.redirect(303, /\/(prospection|$)/.test(new URL(req.get('referer') || 'http://x/prospection').pathname) ? req.get('referer') : '/prospection?f=all');
   });
   app.post('/early-adopters/:id/contacted', auth, async (req, res) => {
     await query('update members set contacted_at=now() where id::text=$1 and opted_out_at is null', [req.params.id]);
@@ -393,6 +409,10 @@ export function createApp() {
       invites_per_member: INVITES_PER_MEMBER,
     };
     res.send(settingsView({ company: req.company, settings, saved: req.query.saved, todo }));
+  });
+  app.get('/settings/architecture', auth, async (req, res) => {
+    const a = { founderName: config.founderName, invites: INVITES_PER_MEMBER, sectors: SECTORS, sectorPrompt: SECTOR_PROMPT, thinWords: THIN_WORDS };
+    res.send(architectureView({ company: req.company, todo: await todoCount(), a }));
   });
   app.post('/settings', auth, async (req, res) => {
     const email = String(req.body.alert_email || '').trim().slice(0, 200);

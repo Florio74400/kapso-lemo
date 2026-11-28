@@ -416,17 +416,17 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   assert.match(synth, /\n\n\*La différence\*\nVous avez raconté ce moment à chaud.*WhatsApp.*le moment le plus fort et la fin/);
   assert.doesNotMatch(synth, /plus riche|[—–]/);
   const invite = outs[7];
-  assert.match(invite, /^Merci Florio\. Vos 5 invitations sont débloquées\.\n\nFaites vivre LEMO/);
-  // Variante A (premier parcours) : le bouton passe par un lien suivi, puis ouvre le partage WhatsApp
-  assert.equal(m.variant, 'A');
-  const go = invite.match(/\[Envoyer l'invitation\] (\S+)$/)[1];
-  assert.match(go, new RegExp(`/go/i/${m.invite_code}$`));
+  // Option B seule désormais : « Créer ma campagne », pour une ou plusieurs personnes (5 au maximum)
+  assert.equal(m.variant, 'B');
+  assert.match(invite, /^Merci Florio\. Vos 5 invitations sont débloquées\.\n\nUtilisez-les pour lancer votre propre campagne : .*une ou plusieurs personnes de votre choix \(5 au maximum\)/);
+  // Le lien d'invitation suivi (/go/i) reste disponible dans le message de fin de démo
   const BROWSER = { 'user-agent': 'Mozilla/5.0 (iPhone) Safari' };
-  const click = await fetch(go.replace(/^https?:\/\/[^/]+/, base), { redirect: 'manual', headers: BROWSER });
+  const go = `${base}/go/i/${m.invite_code}`;
+  const click = await fetch(go, { redirect: 'manual', headers: BROWSER });
   assert.equal(click.status, 302);
   const share = decodeURIComponent(click.headers.get('location').match(/^https:\/\/wa\.me\/\?text=(.+)$/)[1]);
   assert.match(share, new RegExp(`^Je vous invite sur LEMO.*/i/${m.invite_code}$`));
-  await fetch(go.replace(/^https?:\/\/[^/]+/, base), { redirect: 'manual', headers: { 'user-agent': 'WhatsApp/2.24.1 A' } });
+  await fetch(go, { redirect: 'manual', headers: { 'user-agent': 'WhatsApp/2.24.1 A' } });
   assert.equal((await one(`select count(*)::int as n from ab_events where member_id=$1 and kind='cta_click'`, [m.id])).n, 1, 'le robot d’aperçu ne compte pas');
   assert.ok(!(await outsOf('33699990000')).length, 'plus d’alerte « nouvel early adopter »');
 
@@ -466,10 +466,16 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   // CRM : entonnoir et fiche avec bouton « Écrire »
   const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) });
-  assert.equal(login.headers.get('location'), '/early-adopters', 'on arrive directement sur les early adopters');
-  const crm = await fetch(`${base}/early-adopters`, { headers: { cookie } }).then((r) => r.text());
-  assert.match(crm, /<h1>Early adopters<\/h1>/);
-  assert.match(crm, /Du lien à la conversation/);
+  assert.equal(login.headers.get('location'), '/', 'on arrive sur la Homepage');
+  const home = await fetch(`${base}/`, { headers: { cookie } }).then((r) => r.text());
+  assert.match(home, /<h1>Homepage<\/h1>/);
+  assert.match(home, /data-phone="33688881111"/, 'Florio est à recontacter depuis la Homepage');
+  const crm = await fetch(`${base}/prospection`, { headers: { cookie } }).then((r) => r.text());
+  assert.match(crm, /<h1>Prospection<\/h1>/);
+  assert.match(crm, /Secteur choisi/);
+  assert.match((await fetch(`${base}/early-adopters`, { redirect: 'manual', headers: { cookie } })).headers.get('location'), /^\/prospection/);
+  assert.match(crm, /<h1>Prospection<\/h1>/);
+  assert.match(crm, /Du lien aux retours/);
   assert.match(crm, /Copier mon lien d’invitation/);
   assert.doesNotMatch(crm, /Collectes/);
   assert.match(crm, /href="\/settings">.*Réglages<\/a>/s);
@@ -491,24 +497,27 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   const settings = await fetch(`${base}/settings`, { headers: { cookie } }).then((r) => r.text());
   assert.match(settings, /value="alerte@exemple\.fr"/);
   assert.match(settings, /Enregistré|E-mail d’alerte/);
-  assert.equal((await fetch(`${base}/`, { redirect: 'manual', headers: { cookie } })).headers.get('location'), '/early-adopters');
+  const arch = await fetch(`${base}/settings/architecture`, { headers: { cookie } }).then((r) => r.text());
+  assert.match(arch, /Branche Prospection/);
+  assert.match(arch, /Branche Relance/);
+  assert.match(arch, /Comité de direction/);
 
   // Connexion aux couleurs de LEMO
   const loginPage = await fetch(`${base}/login`).then((r) => r.text());
   assert.match(loginPage, /<title>Connexion · LEMO<\/title>/);
-  assert.match(loginPage, /<svg[^>]*viewBox="0 0 864 278"/);
+  assert.match(loginPage, /<svg[^>]*viewBox="11.5 132.5 355.5 111.3"/);
   assert.match(loginPage, /placeholder="E-mail"/);
   assert.match(loginPage, /<link rel="apple-touch-icon" sizes="180x180" href="\/public\/apple-touch-icon\.png">/);
   assert.equal((await fetch(`${base}/public/apple-touch-icon.png`)).headers.get('content-type'), 'image/png');
-  assert.match(await fetch(`${base}/public/manifest.webmanifest`).then((r) => r.text()), /"start_url": "\/early-adopters"/);
+  assert.match(await fetch(`${base}/public/manifest.webmanifest`).then((r) => r.text()), /"start_url": "\/"/);
 
   // Après « Envoyer depuis mon WhatsApp » : passe dans « Contactés »
   const florio = await one('select id from members where phone_hash=$1', [phoneHash(P)]);
   assert.equal((await fetch(`${base}/early-adopters/${florio.id}/contacted`, { method: 'POST', headers: { cookie } })).status, 204);
-  assert.doesNotMatch(await fetch(`${base}/early-adopters`, { headers: { cookie } }).then((r) => r.text()), /data-phone="33688881111"/);
-  const done = await fetch(`${base}/early-adopters?f=done`, { headers: { cookie } }).then((r) => r.text());
+  assert.doesNotMatch(await fetch(`${base}/prospection`, { headers: { cookie } }).then((r) => r.text()), /data-phone="33688881111"/);
+  const done = await fetch(`${base}/prospection?f=done`, { headers: { cookie } }).then((r) => r.text());
   assert.match(done, /Contacté à l&#39;instant/);
-  const all = await fetch(`${base}/early-adopters?f=all`, { headers: { cookie } }).then((r) => r.text());
+  const all = await fetch(`${base}/prospection?f=all`, { headers: { cookie } }).then((r) => r.text());
   assert.match(all, /STOP, ne plus contacter/);
   assert.doesNotMatch(all, /data-phone="33655554444"/);
   assert.equal((await fetch(`${base}/early-adopters/${florio.id}/contacted`, { method: 'POST', redirect: 'manual' })).status, 302, 'réservé au compte connecté');
@@ -540,7 +549,7 @@ test('alerte au fondateur : notification push sans aucun détail confié', async
   assert.equal(calls[0].url, 'https://ntfy.sh/');
   assert.equal(calls[0].body.topic, 'lemo-test-topic');
   assert.match(calls[0].body.title, /Franz a terminé son parcours/);
-  assert.match(calls[0].body.click, /\/early-adopters$/);
+  assert.match(calls[0].body.click, /\/$/);
 });
 
 test('synthèse : trois lignes seulement, et transposition en entreprise pour un moment privé', async () => {
@@ -578,7 +587,7 @@ test('test A/B : variante B, de « Créer ma campagne » au retour reçu par le 
 
   // Clic sur le bouton « Créer ma campagne », puis le sujet
   await say(L, 'Créer ma campagne', { buttonId: 'campaign_start' });
-  assert.match(await lastOut(L), /Sur quel moment voulez-vous le ressenti de vos 5 personnes/);
+  assert.match(await lastOut(L), /Sur quel moment voulez-vous leur ressenti/);
   await say(L, "L'accueil de mes clients au restaurant ce midi");
   const ready = await lastOut(L);
   assert.match(ready, /^\*Votre campagne est prête\*\n\*Sujet :\* .+\n\*La question :\* « .+ »/);
@@ -628,12 +637,10 @@ test('test A/B : variante B, de « Créer ma campagne » au retour reçu par le 
 
   // Le CRM : test A/B et campagne dans la fiche
   const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
-  const crm = await fetch(`${base}/early-adopters?f=all`, { headers: { cookie } }).then((r) => r.text());
-  assert.match(crm, /Test A\/B · fin de parcours/);
-  assert.match(crm, /Créer ma campagne/);
-  assert.match(crm, /Réponses complètes/);
-  assert.match(crm, /Équipe LEMO contactée/);
-  assert.match(crm, /« Envoyer l’invitation »|Envoyer l’invitation/);
+  const crm = await fetch(`${base}/prospection?f=all`, { headers: { cookie } }).then((r) => r.text());
+  assert.match(crm, /Campagne créée/);
+  assert.match(crm, /Retours reçus/);
+  assert.match(crm, /Ont contacté LEMO/);
   assert.match(crm, new RegExp(`Campagne · ${c.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
 });
 
@@ -692,7 +699,7 @@ test('relance : compte préparé dans le CRM, démo personnalisée, campagne pr�
   assert.match(last, /\[Envoyer la campagne\] .*\/go\/c\/[A-Z0-9]{6}$/);
 
   // Hors Early adopters et hors test A/B ; suivi dans Relances
-  const crm = await fetch(`${base}/early-adopters?f=all`, { headers: { cookie } }).then((x) => x.text());
+  const crm = await fetch(`${base}/prospection?f=all`, { headers: { cookie } }).then((x) => x.text());
   assert.doesNotMatch(crm, /data-phone="33600112233"/);
   const after = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
   assert.match(after, /Démo terminée/);

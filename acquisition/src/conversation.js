@@ -1,6 +1,7 @@
 // Logique de conversation : routage des messages entrants (client / dirigeant), consentement,
 // question ouverte, relance, analyse, désabonnement, bilan WhatsApp.
 import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { config, llmMode } from './config.js';
 import { query, one } from './db.js';
 import { sendText, sendButtons, sendList, sendCtaUrl, showTyping, sendReaction } from './kapso.js';
@@ -82,9 +83,33 @@ export async function handleInbound(msg) {
     const seen = await one('select 1 from messages where wa_message_id = $1', [msg.waMessageId]);
     if (seen) return 'ignored:duplicate';
   }
-  acknowledge(msg); // réaction + « en train d'écrire », sans attendre
-  return enqueue(phoneHash(msg.phone), () => route(msg));
+  acknowledge(msg); // « en train d'écrire », sans attendre
+  return enqueue(phoneHash(msg.phone), () => typingCtx.run({ id: msg.waMessageId }, () => withTyping(() => route(msg))));
 }
+
+// « En train d'écrire » : WhatsApp l'efface après chaque message envoyé et au bout d'environ 25 s.
+// On le relance donc pendant toute la réflexion (toutes les 20 s) et entre deux messages (keepTyping).
+const typingCtx = new AsyncLocalStorage();
+export function keepTyping() {
+  const id = typingCtx.getStore()?.id;
+  if (id) showTyping(id).catch((e) => console.error('[kapso] indicateur de saisie :', e.message));
+}
+async function withTyping(fn) {
+  const timer = setInterval(keepTyping, 20000);
+  try {
+    return await fn();
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+// Réaction emoji sur un message reçu : posée seulement aux moments choisis par le parcours.
+export function react(msg, emoji) {
+  if (!msg.waMessageId || !emoji) return;
+  sendReaction(msg.phone, msg.waMessageId, emoji).catch((e) => console.error('[kapso] réaction :', e.message));
+}
+// Après la réponse à la relance : un sourire, ou une réaction d'écoute si le moment était difficile.
+export const smileyFor = (text) => (reactionFor(text) === '🙏' ? '🙏' : '😊');
 
 // Choix de la réaction selon le contenu (mots-clés, instantané, sans IA).
 // Un message négatif reçoit une réaction d'écoute, jamais un sourire.
@@ -105,9 +130,8 @@ export function reactionFor(text) {
 function acknowledge(msg) {
   if (!msg.waMessageId) return;
   const text = msg.kind === 'audio' ? msg.transcript : msg.body;
-  if (msg.kind === 'text' && STOP_RE.test((text || '').trim())) return; // pas de réaction à un désabonnement
+  if (msg.kind === 'text' && STOP_RE.test((text || '').trim())) return; // rien sur un désabonnement
   showTyping(msg.waMessageId).catch((e) => console.error('[kapso] indicateur de saisie :', e.message));
-  sendReaction(msg.phone, msg.waMessageId, reactionFor(text)).catch((e) => console.error('[kapso] réaction :', e.message));
 }
 
 async function route(msg) {

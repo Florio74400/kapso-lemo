@@ -21,6 +21,7 @@ const ICON = {
   menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
   chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
   chevron: '<polyline points="6 9 12 15 18 9"/>',
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
 };
@@ -183,22 +184,6 @@ function campaignHtml(c) {
     ${done.map((r, i) => `<p style="margin-top:10px"><strong>Retour ${i + 1}</strong><br>${(r.analysis?.lemo_lines || []).filter((l) => !/^d[ée]tail/i.test(l.label)).slice(0, 3).map((l) => `<strong>${esc(l.label)} :</strong> ${esc(l.text)}`).join('<br>')}</p>`).join('')}`;
 }
 
-// Test A/B de la fin de parcours : combien voient, cliquent, vont au bout, de chaque côté.
-function abHtml(ab) {
-  const pct = (n, base) => (base ? `${Math.round((n / base) * 100)} %` : '');
-  const rows = (v, steps) => steps.map(([label, n, base]) => `<div class="frow"><span>${label}</span><div><div class="bar" style="width:${Math.max(1.5, (n / Math.max(1, v.shown)) * 100)}%;${base === 'b' ? 'background:#E8856B' : ''}"></div></div><strong>${n}<span class="soft" style="color:var(--soft);font-weight:400;font-size:12px;display:block">${pct(n, v.shown)}</span></strong></div>`).join('');
-  return `<h2 style="font-size:16px;font-weight:500;margin-top:28px">Test A/B · fin de parcours</h2>
-  <p class="sub" style="font-size:13px">Un parcours sur deux reçoit A, l’autre B. Pourcentages calculés sur les personnes qui ont vu le message.</p>
-  <section class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px">
-    <div class="card"><h2 style="font-size:16px;font-weight:500">A · « Envoyer l’invitation »</h2>
-      <p class="sub" style="font-size:13px">5 invitations à transférer, message prêt.</p>
-      <div style="margin-top:8px">${rows(ab.A, [['Message vu', ab.A.shown], ['Bouton touché', ab.A.click], ['Invités arrivés', ab.A.arrived], ['Invités allés au bout', ab.A.done], ['Équipe LEMO contactée', ab.A.referent]])}</div></div>
-    <div class="card"><h2 style="font-size:16px;font-weight:500">B · « Créer ma campagne »</h2>
-      <p class="sub" style="font-size:13px">Sujet choisi, question rédigée par LEMO, 5 personnes.</p>
-      <div style="margin-top:8px">${rows(ab.B, [['Message vu', ab.B.shown, 'b'], ['Bouton touché', ab.B.click, 'b'], ['Campagne créée', ab.B.created, 'b'], ['Campagne transférée', ab.B.forwarded, 'b'], ['Participants arrivés', ab.B.started, 'b'], ['Réponses complètes', ab.B.done, 'b'], ['Équipe LEMO contactée', ab.B.referent, 'b']])}</div></div>
-  </section>`;
-}
-
 function personHtml(m) {
   const r = m.report || {};
   const [dot, label] = status(m);
@@ -209,7 +194,7 @@ function personHtml(m) {
   return `<article class="person" data-id="${esc(m.id)}">
   <div class="row">
     <div class="id"><div class="avatar">${esc(initials(m.first_name))}</div><div><div class="name">${esc(m.first_name || 'Sans prénom')}</div>
-      <div class="meta">${esc(ago(m.updated_at))} · invité par ${esc(m.inviter || 'lien général')}${m.invite_code ? ` · ${m.invited_count}/${m.invites_total} invitations` : ''}${m.variant ? ` · ${m.variant === 'A' ? 'A : invitation' : 'B : campagne'}` : ''}</div></div></div>
+      <div class="meta">${esc(ago(m.updated_at))}${m.relance_org ? '' : ` · invité par ${esc(m.inviter || 'lien général')}`}${m.invite_code ? ` · ${m.invited_count}/${m.invites_total} invitations` : ''}${m.relance_org ? ` · relance ${esc(m.relance_org)}` : m.sector ? ` · ${esc(SECTOR_LABEL[m.sector] || '')}` : ''}</div></div></div>
     <div class="moment">${moment}</div>
     <div class="state"><span class="pill"><span class="dot ${dot}"></span>${esc(label)}</span></div>
     <div class="actions">
@@ -230,7 +215,7 @@ function personHtml(m) {
       ${canWrite ? `<h3>Message prêt (modifiable)</h3>
       <textarea data-msg>${esc(defaultMessage(m))}</textarea>
       <div class="send"><button class="wa" type="button" data-send data-phone="${esc(m.phone)}">${icon('chat', 16)} Envoyer depuis mon WhatsApp</button></div>
-      <p class="note">Ne cite pas ce qu’il ou elle a confié à LEMO : garde-le pour la discussion de vive voix.</p>` : ''}
+      <p class="note">Ne citez pas ce que la personne a confié à LEMO : gardez-le pour la discussion de vive voix.</p>` : ''}
     </div>
   </div>
 </article>`;
@@ -241,7 +226,8 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   const nav = `
   <div class="brand"><strong>LEMO</strong><span class="sub" style="font-size:12px;margin:0">Acquisition</span></div>
   <nav class="nav">
-    <a class="${active === 'members' ? 'on' : ''}" href="/early-adopters">${icon('users')} Early adopters <span class="count">${todo}</span></a>
+    <a class="${active === 'home' ? 'on' : ''}" href="/">${icon('home')} Homepage <span class="count">${todo}</span></a>
+    <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection</a>
     <a class="${active === 'relances' ? 'on' : ''}" href="/relances">${icon('target')} Relances</a>
   </nav>
   <div class="group">Administration</div>
@@ -272,39 +258,12 @@ ${script}
 </body></html>`;
 }
 
-export function earlyAdoptersView({ company, funnel, members, counts, filter, inviteUrl, ab }) {
-  const steps = [
-    ['Page ouverte', funnel.views],
-    ['Prénom saisi', funnel.continues],
-    ['« Hey LEMO » envoyé', funnel.hey],
-    ['Moment raconté', funnel.told],
-    ['Parcours terminé', funnel.reported],
-    ['Invités arrivés', funnel.invited],
-  ];
-  const top = Math.max(1, ...steps.map((x) => x[1]));
-  const tabs = [['todo', 'À recontacter'], ['wip', 'En cours'], ['done', 'Contactés'], ['all', 'Tous']];
-  const body = `
-      <div class="head">
-        <div><h1>Early adopters</h1><p class="sub">Les personnes arrivées par invitation, et celles à recontacter.</p></div>
-        <button class="ghost" type="button" id="copy" data-url="${esc(inviteUrl)}">${icon('link', 16)} Copier mon lien d’invitation</button>
-      </div>
-      <section class="stats">
-        <div class="card stat"><div class="label">À recontacter</div><div class="value">${counts.todo}</div><div class="hint">parcours terminés, pas encore contactés</div></div>
-        <div class="card stat"><div class="label">Parcours terminés</div><div class="value">${funnel.reported}</div><div class="hint">sur ${funnel.hey} arrivés sur WhatsApp</div></div>
-        <div class="card stat"><div class="label">Contactés</div><div class="value">${counts.done}</div><div class="hint">depuis cette page</div></div>
-        <div class="card stat"><div class="label">Invités arrivés</div><div class="value">${funnel.invited}</div><div class="hint">grâce aux liens personnels</div></div>
-      </section>
-      <section class="card funnel"><h2>Du lien à la conversation</h2><div style="margin-top:8px">
-        ${steps.map(([l, n]) => `<div class="frow"><span>${l}</span><div><div class="bar" style="width:${Math.max(1.5, (n / top) * 100)}%"></div></div><strong>${n}</strong></div>`).join('')}
-      </div></section>
-      ${ab ? abHtml(ab) : ''}
-      <nav class="tabs">${tabs.map(([k, l]) => `<a href="?f=${k}" class="${filter === k ? 'on' : ''}">${l}<span>${counts[k]}</span></a>`).join('')}</nav>
-      <section class="people">${members.length ? members.map(personHtml).join('') : '<div class="empty">Personne ici pour l’instant.</div>'}</section>
-`;
-  return shell({ company, active: 'members', todo: counts.todo, title: 'Early adopters', body, script: `(function(){
-  document.getElementById('copy').addEventListener('click',function(e){
+// Fiches dépliables : ouvrir, écrire (message prêt), marquer comme contacté.
+const PEOPLE_SCRIPT = `(function(){
+  var copy=document.getElementById('copy');
+  if(copy)copy.addEventListener('click',function(e){
     var b=e.currentTarget,u=b.getAttribute('data-url');
-    (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.lastChild.textContent=' Lien copié'},function(){prompt('Ton lien d’invitation',u)});
+    (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.lastChild.textContent=' Lien copié'},function(){prompt('Votre lien d’invitation',u)});
   });
   document.querySelectorAll('.person').forEach(function(p){
     var t=p.querySelector('[data-toggle]');
@@ -319,24 +278,76 @@ export function earlyAdoptersView({ company, funnel, members, counts, filter, in
       });
     });
   });
-})();` });
+})();`;
+
+const funnelHtml = (title, steps) => {
+  const top = Math.max(1, ...steps.map((x) => x[1]));
+  return `<section class="card funnel"><h2>${title}</h2><div style="margin-top:8px">
+    ${steps.map(([l, n]) => `<div class="frow"><span>${l}</span><div><div class="bar" style="width:${Math.max(1.5, (n / top) * 100)}%"></div></div><strong>${n}</strong></div>`).join('')}
+  </div></section>`;
+};
+
+// Homepage : ce qui demande votre attention aujourd'hui, tous circuits confondus.
+export function homeView({ company, stats, members, todo }) {
+  const body = `<div class="head"><div><h1>Homepage</h1><p class="sub">Ce qui demande votre attention aujourd’hui, prospection et relances réunies.</p></div></div>
+    <section class="stats">
+      <div class="card stat"><div class="label">À recontacter</div><div class="value">${stats.todo}</div><div class="hint">démos terminées, pas encore contactées</div></div>
+      <div class="card stat"><div class="label">Démos terminées</div><div class="value">${stats.prospection_done + stats.relance_done}</div><div class="hint">${stats.prospection_done} en prospection · ${stats.relance_done} en relance</div></div>
+      <div class="card stat"><div class="label">Retours reçus</div><div class="value">${stats.answers}</div><div class="hint">sur ${stats.campaigns} campagne${stats.campaigns > 1 ? 's' : ''} envoyée${stats.campaigns > 1 ? 's' : ''}</div></div>
+      <div class="card stat"><div class="label">Ont demandé à parler à LEMO</div><div class="value">${stats.asked_lemo}</div><div class="hint">bouton « Contacter LEMO »</div></div>
+    </section>
+    <div class="head" style="margin-top:28px"><div><h2 style="font-size:16px;font-weight:500">À recontacter</h2><p class="sub" style="font-size:13px">« Écrire sur WhatsApp » ouvre votre WhatsApp avec le message prêt.</p></div>
+      <div class="send" style="margin:0"><a class="chip" href="/prospection">Prospection</a><a class="chip" href="/relances">Relances · ${stats.accounts}</a></div></div>
+    <section class="people" style="margin-top:12px">${members.length ? members.map(personHtml).join('') : '<div class="empty">Personne à recontacter pour l’instant.</div>'}</section>`;
+  return shell({ company, active: 'home', todo, title: 'Homepage', body, script: PEOPLE_SCRIPT });
+}
+
+const SECTOR_LABEL = { client: 'Expérience client', collaborateurs: 'Collaborateurs', direction: 'Comité de direction', autre: 'Moment raconté directement', aucun: 'Pas encore choisi' };
+
+// Prospection : du lien d'invitation aux retours de la campagne (option B).
+export function prospectionView({ company, funnel, sectors, members, counts, filter, inviteUrl }) {
+  const tabs = [['todo', 'À recontacter'], ['wip', 'En cours'], ['done', 'Contactés'], ['all', 'Tous']];
+  const sectorRows = ['client', 'collaborateurs', 'direction', 'autre', 'aucun'].filter((k) => sectors[k]).map((k) => [SECTOR_LABEL[k], sectors[k]]);
+  const body = `
+      <div class="head">
+        <div><h1>Prospection</h1><p class="sub">Votre lien d’invitation, la démo, puis la campagne que chacun envoie à son public.</p></div>
+        <button class="ghost" type="button" id="copy" data-url="${esc(inviteUrl)}">${icon('link', 16)} Copier mon lien d’invitation</button>
+      </div>
+      <section class="stats">
+        <div class="card stat"><div class="label">À recontacter</div><div class="value">${counts.todo}</div><div class="hint">démos terminées, pas encore contactées</div></div>
+        <div class="card stat"><div class="label">Démos terminées</div><div class="value">${funnel.reported}</div><div class="hint">sur ${funnel.hey} arrivés sur WhatsApp</div></div>
+        <div class="card stat"><div class="label">Campagnes créées</div><div class="value">${funnel.created}</div><div class="hint">${funnel.forwarded} transférée${funnel.forwarded > 1 ? 's' : ''}</div></div>
+        <div class="card stat"><div class="label">Retours reçus</div><div class="value">${funnel.answers}</div><div class="hint">${funnel.started} participant${funnel.started > 1 ? 's' : ''} arrivé${funnel.started > 1 ? 's' : ''}</div></div>
+      </section>
+      ${funnelHtml('Du lien aux retours', [
+        ['Page ouverte', funnel.views], ['Prénom saisi', funnel.continues], ['« Hey LEMO » envoyé', funnel.hey], ['Secteur choisi', funnel.sector],
+        ['Moment raconté', funnel.told], ['Démo terminée', funnel.reported], ['Campagne créée', funnel.created], ['Campagne transférée', funnel.forwarded],
+        ['Participants arrivés', funnel.started], ['Retours reçus', funnel.answers], ['Ont contacté LEMO', funnel.asked],
+      ])}
+      ${sectorRows.length ? funnelHtml('Secteurs choisis', sectorRows) : ''}
+      <nav class="tabs">${tabs.map(([k, l]) => `<a href="?f=${k}" class="${filter === k ? 'on' : ''}">${l}<span>${counts[k]}</span></a>`).join('')}</nav>
+      <section class="people">${members.length ? members.map(personHtml).join('') : '<div class="empty">Personne ici pour l’instant.</div>'}</section>
+`;
+  return shell({ company, active: 'prospection', todo: counts.todo, title: 'Prospection', body, script: PEOPLE_SCRIPT });
 }
 
 
+const settingsTabs = (active) => `<nav class="tabs" style="margin:18px 0 0"><a href="/settings" class="${active === 'settings' ? 'on' : ''}">Réglages</a><a href="/settings/architecture" class="${active === 'architecture' ? 'on' : ''}">Architecture</a></nav>`;
+
 export function settingsView({ company, settings, saved, todo }) {
-  const body = `<div class="head"><div><h1>Réglages</h1><p class="sub">Où tu reçois les alertes, et ton numéro.</p></div></div>
+  const body = `<div class="head"><div><h1>Réglages</h1><p class="sub">Où vous recevez les alertes, et votre numéro.</p></div></div>${settingsTabs('settings')}
   <form class="card form" method="post" action="/settings" style="margin-top:24px">
     ${saved ? '<p class="saved">Enregistré.</p>' : ''}
     <div class="field"><label for="alert_email">E-mail d’alerte</label>
       <input id="alert_email" name="alert_email" type="email" value="${esc(settings.alert_email || '')}" placeholder="toi@exemple.fr" autocomplete="email">
       <p class="help">Un e-mail à chaque parcours terminé : prénom et qui l’a invité, jamais ce que la personne a confié.${settings.email_ready ? '' : ' L’envoi démarre une fois la clé Resend ajoutée sur Railway (variable RESEND_API_KEY).'}</p></div>
-    <div class="field"><label for="owner_phone">Ton numéro WhatsApp</label>
+    <div class="field"><label for="owner_phone">Votre numéro WhatsApp</label>
       <input id="owner_phone" name="owner_phone" inputmode="tel" value="${esc((company.owner_phones || [])[0] || '')}" placeholder="33612345678">
-      <p class="help">Format international, sans le +. Sert à retrouver ton lien d’invitation personnel.</p></div>
+      <p class="help">Format international, sans le +. Sert à retrouver votre lien d’invitation personnel.</p></div>
     <div><button class="wa" type="submit">Enregistrer</button></div>
   </form>
   <section class="card" style="margin-top:16px;max-width:560px">
-    <h2 style="font-size:16px;font-weight:500;margin-bottom:12px">Notifications sur ton téléphone</h2>
+    <h2 style="font-size:16px;font-weight:500;margin-bottom:12px">Notifications sur votre téléphone</h2>
     <div class="kv"><span>Appli</span><div>ntfy (gratuite, sans compte)</div>
       <span>Sujet à suivre</span><div>${settings.ntfy_topic ? `<code>${esc(settings.ntfy_topic)}</code>` : 'non configuré'}</div></div>
   </section>
@@ -347,6 +358,68 @@ export function settingsView({ company, settings, saved, todo }) {
       <span>Invitations</span><div>${settings.invites_per_member} par nouvel early adopter, à ajuster personne par personne</div></div>
   </section>`;
   return shell({ company, active: 'settings', todo, title: 'Réglages', body });
+}
+
+// ---------- Architecture : la carte des deux circuits, à jour avec le code en ligne ----------
+// Construite à partir des réglages et des textes réellement utilisés (secteurs, invitations, limites) :
+// quand le parcours change, cette page change avec lui. Imprimable pour un board.
+export function architectureView({ company, todo, a }) {
+  const step = (n, title, text, example = '', cost = '') => `<li class="st"><div class="num">${n}</div><div><div class="t">${title}${cost ? ` <span class="ai">${cost}</span>` : ''}</div><p>${text}</p>${example ? `<p class="ex">${example}</p>` : ''}</div></li>`;
+  const sectors = a.sectors.map((x) => `<strong>${esc(x.title)}</strong> : « ${esc(x.question)} »`).join('<br>');
+  const body = `<div class="head"><div><h1>Réglages</h1><p class="sub">La carte du dispositif d’acquisition, à jour avec ce qui tourne en ligne.</p></div>
+    <button class="ghost" type="button" onclick="window.print()">Imprimer ou PDF</button></div>${settingsTabs('architecture')}
+  <style>
+  .arch{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}
+  .arch h2{font-size:17px;font-weight:600}.arch .lead{color:var(--mute);font-size:13px;margin-top:4px}
+  .arch ol{list-style:none;margin-top:14px;display:grid;gap:12px}
+  .st{display:grid;grid-template-columns:28px 1fr;gap:10px}
+  .num{width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600}
+  .arch .relance .num{background:#E8856B}
+  .st .t{font-weight:500;font-size:14px}.st p{font-size:13px;color:#444;margin-top:2px}
+  .st .ex{color:var(--mute);font-style:italic}
+  .ai{font-size:11px;font-weight:500;color:#2F3DA8;background:#F0F2FF;border-radius:99px;padding:1px 8px;margin-left:4px;font-style:normal}
+  .persona{margin-top:14px;background:#FAFAFB;border-radius:10px;padding:12px;font-size:13px;line-height:1.5}
+  .rules{margin-top:16px}.rules ul{margin-top:8px;padding-left:18px;font-size:13px;line-height:1.7;color:#333}
+  @media (max-width:900px){.arch{grid-template-columns:1fr}}
+  @media print{.side,.top,.tabs,.ghost{display:none!important}.main{padding:0}.card{break-inside:avoid}}
+  </style>
+  <section class="arch">
+    <div class="card"><h2>Branche Prospection</h2><p class="lead">Pour des dirigeants dont on ne connaît pas le secteur. Lien d’invitation de ${esc(a.founderName)}, puis bouche-à-oreille.</p>
+      <ol>
+        ${step(1, 'Lien d’invitation', `Page « Bienvenue, ${esc(a.founderName)} vous invite sur LEMO » : Commencer, prénom, puis WhatsApp s’ouvre avec un message prêt.`, '/i/CODE · aperçu WhatsApp en petite vignette')}
+        ${step(2, 'Accueil sur WhatsApp', `Trois messages : ce qu’est LEMO, ${a.invites} invitations débloquées après la démo, confidentialité et STOP.`)}
+        ${step(3, 'Secteur, en une touche', `« ${esc(a.sectorPrompt)} »`, sectors)}
+        ${step(4, 'Le moment raconté', 'Par écrit ou en vocal (transcrit). Réaction 👍.', '', '1 appel IA : la relance')}
+        ${step(5, 'La relance sur l’angle mort', 'Une question qui va chercher le détail qu’une enquête ne capte pas. Réponse : réaction 😊 (ou 🙏).')}
+        ${step(6, 'La synthèse', `Vu par LEMO (ressenti, bascule, angle mort), Enquête de satisfaction à J+4, La différence. Moins de ${a.thinWords} mots au total : LEMO analyse un exemple universel.`, '', '1 appel IA : l’analyse')}
+        ${step(7, 'Créer sa campagne', 'Le dirigeant donne un sujet ; LEMO rédige la question et le message à transférer à une ou plusieurs personnes (5 au maximum).', '', '1 appel IA : la question')}
+        ${step(8, 'Les retours à chaud', 'Chaque participant répond (question, relance) ; le dirigeant reçoit chaque retour sur WhatsApp, sans le numéro du participant.', '', '2 appels IA par participant')}
+        ${step(9, 'Fin de démo', 'Tout nouveau message : « Votre démo LEMO est terminée », inviter, ou « Contacter LEMO » (votre WhatsApp, message prêt). Plus aucun appel IA.')}
+      </ol>
+      <div class="persona"><strong>Exemple type.</strong> Claire, directrice d’un hôtel, reçoit le lien de ${esc(a.founderName)}. Elle choisit « Expérience client », raconte un check-in raté puis rattrapé par un réceptionniste. LEMO fait ressortir l’angle mort : l’attente au parking, que personne ne voit. Elle crée une campagne « Arrivée à l’hôtel » et l’envoie à 3 clients de la veille. Vingt minutes plus tard, deux retours. Elle apparaît dans « À recontacter » : vous l’appelez le jour même.</div>
+    </div>
+    <div class="card relance"><h2>Branche Relance</h2><p class="lead">Pour un compte précis (UTMB, Accor Arena…). Préparé par vous dans l’onglet Relances.</p>
+      <ol>
+        ${step(1, 'La fiche du compte', 'Organisation, prénom, son public (bénévoles, invités VIP…), ce que vous savez. Les questions sont rédigées par LEMO si vous les laissez vides, et restent modifiables.', '', '1 appel IA à la création')}
+        ${step(2, 'Le lien unique', '« Bonjour David, Florio vous a préparé une démo LEMO » : un clic, WhatsApp s’ouvre, son prénom est déjà connu.', '/r/CODE · envoi depuis votre WhatsApp avec le message prêt')}
+        ${step(3, 'Accueil personnalisé', 'À son nom et à celui de son organisation : il vit la démo, puis la fait vivre à son public.')}
+        ${step(4, 'Sa question, sur son monde', 'Par exemple : le moment qui l’a le plus marqué lors de la dernière édition, côté organisation.', '', '1 appel IA : la relance')}
+        ${step(5, 'Relance et synthèse', 'Comme en prospection, avec le contexte du compte.', '', '1 appel IA : l’analyse')}
+        ${step(6, 'La campagne déjà prête', '« À vous de le faire vivre » : la question pour son public, rédigée d’avance, à envoyer en une touche.')}
+        ${step(7, 'Retours et fin', 'Retours à chaud, puis « Contacter LEMO ». Pas d’invitations en cascade, pas de test A/B.', '', '2 appels IA par participant')}
+      </ol>
+      <div class="persona"><strong>Exemple type.</strong> David (UTMB) reçoit votre lien. Il raconte un moment de la dernière édition, reçoit sa synthèse, puis la campagne déjà rédigée pour les bénévoles. Il l’envoie à 4 bénévoles : leurs retours arrivent dans son WhatsApp. Dans l’onglet Relances, le compte passe de « Lien ouvert » à « 3 retours reçus ».</div>
+    </div>
+  </section>
+  <section class="card rules"><h2 style="font-size:16px;font-weight:600">Règles communes</h2><ul>
+    <li>Vouvoiement dans tous les messages de LEMO. Réactions : 👍 sur le premier récit, 😊 (ou 🙏) sur la réponse à la relance, rien d’autre.</li>
+    <li>« … » d’écriture affichés pendant toute la réflexion de LEMO et entre deux messages.</li>
+    <li>Une seule démo et une seule campagne par personne ; ${a.invites} réponses au maximum par campagne. Après la démo, plus aucun appel IA.</li>
+    <li>Confidentialité : le numéro d’un participant n’est jamais transmis au dirigeant et il est effacé à la fin de sa réponse ; STOP efface les réponses.</li>
+    <li>Alerte au fondateur à chaque démo terminée (notification ntfy, e-mail si configuré), sans aucun détail confié.</li>
+    <li>Coût IA d’une démo complète avec 5 retours : environ 3 appels pour la démo, 1 pour la campagne, 10 pour les retours.</li>
+  </ul></section>`;
+  return shell({ company, active: 'settings', todo, title: 'Architecture', body });
 }
 
 // Page de connexion aux couleurs de LEMO.
@@ -374,7 +447,7 @@ button:hover{background:#6B7CFF}
 <main class="box">
   <span class="logo" aria-label="LEMO">${logo}</span>
   <h1>Connexion</h1>
-  <p class="sub">Ton espace early adopters.</p>
+  <p class="sub">Votre espace LEMO.</p>
   <form method="post" action="/login">
     <label for="email">E-mail</label><input id="email" name="email" type="email" placeholder="E-mail" required autocomplete="username">
     <label for="password">Mot de passe</label><input id="password" name="password" type="password" placeholder="Mot de passe" required autocomplete="current-password">
