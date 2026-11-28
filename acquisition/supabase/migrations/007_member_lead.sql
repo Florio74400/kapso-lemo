@@ -3,7 +3,7 @@
 alter table members add column if not exists projection text;  -- sa réponse : entreprise + moment à capter
 alter table members add column if not exists lead jsonb;       -- extraction : entreprise, secteur, cible, moment, accroche
 alter table members drop constraint if exists members_state_check;
-alter table members add constraint members_state_check check (state in ('awaiting_experience','awaiting_blindspot','awaiting_projection','experienced'));
+alter table members add constraint members_state_check check (state in ('awaiting_sector','awaiting_experience','awaiting_blindspot','awaiting_projection','experienced','awaiting_campaign_topic'));
 
 create table if not exists invite_events (
   id bigserial primary key,

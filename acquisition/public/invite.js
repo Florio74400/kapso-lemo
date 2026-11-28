@@ -11,7 +11,10 @@
   var DEMO = qs.get('demo') === '1'; // ?demo=1 : aperçu sans redirection
   var REDIRECT_DELAY = 1800; // ms : le temps de voir l'orbe se déplier en onde, puis WhatsApp
   // Le message prérempli « Hey LEMO, c'est <prénom> ! » est celui que LEMO reconnaît pour lancer l'accueil.
-  var WA_TEXT = function (prenom) { return "Hey LEMO, c'est " + prenom + ' !' + (CFG.code ? ' (invitation ' + CFG.code + ')' : ''); };
+  var WA_TEXT = function (prenom) {
+    if (CFG.relance) return "Hey LEMO, c'est " + CFG.relance.name + ' ! (relance ' + CFG.relance.code + ')';
+    return "Hey LEMO, c'est " + prenom + ' !' + (CFG.code ? ' (invitation ' + CFG.code + ')' : '');
+  };
   var waLink = function (prenom) { return CFG.waNumber ? 'https://wa.me/' + CFG.waNumber + '?text=' + encodeURIComponent(WA_TEXT(prenom)) : CFG.wa; };
 
   /* ---------- Orbe : sphère de points -> onde vocale ---------- */
@@ -139,6 +142,7 @@
 
   $('start').addEventListener('click', function () {
     orb.ping();
+    if (CFG.relance) { go(CFG.relance.name, s1); return; } // relance : prénom déjà connu, WhatsApp directement
     show(s1, s2, function () { input.focus({ preventScroll: true }); });
   });
 
@@ -163,12 +167,12 @@
   });
 
   // L'orbe se contracte puis se déplie en onde vocale, et WhatsApp s'ouvre aussitôt.
-  function go(prenom) {
+  function go(prenom, from) {
     input.blur();
     orb.gather();
     fallback.href = waLink(prenom);
     fallback.classList.remove('is-visible');
-    show(s2, s3, function () { orb.toWave(); });
+    show(from || s2, s3, function () { orb.toWave(); });
     timers.forEach(clearTimeout);
     timers = [
       setTimeout(function () { if (!DEMO) window.location.replace(waLink(prenom)); }, REDIRECT_DELAY),

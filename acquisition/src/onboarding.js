@@ -1,12 +1,14 @@
-// Outil d'acquisition : accueil des early adopters arrivés par le lien d'invitation.
-// « Hey LEMO, c'est Florio ! » -> présentation -> événement marquant -> relance angle mort
-// -> synthèse « Vu par LEMO » face à une enquête à J+4 -> 5 invitations (bouton de transfert, message prêt).
+// Outil d'acquisition : accueil des early adopters arrivés par le lien d'invitation (circuit « prospection »).
+// « Hey LEMO, c'est Florio ! » -> présentation -> secteur (3 boutons) -> moment marquant adapté au secteur
+// -> relance angle mort -> synthèse « Vu par LEMO » face à une enquête à J+4 -> fin (test A/B).
+// Tous les messages sont au vouvoiement. Le circuit « relance » (comptes préparés par le fondateur) est dans relances.js.
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { query, one } from './db.js';
 import { reply, recordInbound, phoneHash } from './conversation.js';
 import { notifyNewFeedback } from './notify.js';
 import { sendEnding } from './campaigns.js';
+import { relanceEnding } from './relances.js';
 import { blindSpotQuestion, experienceReport } from './llm.js';
 
 export const INVITES_PER_MEMBER = 5;
@@ -14,6 +16,7 @@ const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900); // rythme entre
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const HEY_RE = /^\s*hey\s+lemo\b/i;
+const spoken = (msg) => (msg.kind === 'audio' ? msg.transcript : msg.body)?.trim();
 
 // Prénom depuis le message prérempli (« Hey LEMO, c'est Florio ! »), sinon nom du profil WhatsApp.
 export function firstNameFrom(text, profileName) {
@@ -41,28 +44,60 @@ export async function welcome(msg) {
       )
     : null;
   await query(
-    `insert into members (phone_hash, phone, first_name, invites_total, invited_by) values ($1,$2,$3,$4,$5)
+    `insert into members (phone_hash, phone, first_name, invites_total, invited_by, state) values ($1,$2,$3,$4,$5,'awaiting_sector')
      on conflict (phone_hash) do update set phone=excluded.phone, first_name=coalesce(excluded.first_name, members.first_name),
-       invited_by=coalesce(members.invited_by, excluded.invited_by), invites_total=excluded.invites_total, opted_out_at=null, state='awaiting_experience', updated_at=now()`,
+       invited_by=coalesce(members.invited_by, excluded.invited_by), invites_total=excluded.invites_total, opted_out_at=null, track='prospection', relance_id=null, sector=null, state='awaiting_sector', updated_at=now()`,
     [hash, msg.phone, name, INVITES_PER_MEMBER, inviter?.id || null],
   );
   await query('delete from opt_outs where phone_hash=$1', [hash]); // « Hey LEMO » après un STOP = nouveau consentement
   const lines = [
-    `Hello${name ? ` ${name}` : ''}. Je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience.`,
-    `LEMO est en accès sur invitation uniquement. Tu disposes de ${INVITES_PER_MEMBER} invitations, débloquées après ta première expérience.`,
-    "Le plus simple pour comprendre, c'est d'essayer. Tes réponses restent confidentielles. Seul Florio, le fondateur, pourra te recontacter. Écris STOP à tout moment pour tout arrêter.",
-    'Peux-tu me décrire un événement marquant de ta journée ? Par écrit ou en vocal.',
+    `Bonjour${name ? ` ${name}` : ''}. Je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience.`,
+    `LEMO est en accès sur invitation uniquement. Vous disposez de ${INVITES_PER_MEMBER} invitations, débloquées après votre première expérience.`,
+    "Le plus simple pour comprendre, c'est d'essayer. Vos réponses restent confidentielles. Seul Florio, le fondateur, pourra vous recontacter. Écrivez STOP à tout moment pour tout arrêter.",
   ];
   for (const [i, line] of lines.entries()) {
     if (i) await pause(PAUSE_MS);
     await reply(msg.phone, line);
   }
+  await pause(PAUSE_MS);
+  await reply(msg.phone, SECTOR_PROMPT, { buttons: SECTORS.map((x) => ({ id: `sector_${x.id}`, title: x.title })) });
   return 'onboarding_welcome';
+}
+
+// Secteur : un seul choix en une touche, qui adapte la question du moment marquant.
+export const SECTOR_PROMPT = 'Pour que la démo vous parle, vous l’imaginez plutôt pour :';
+export const SECTORS = [
+  { id: 'client', title: 'Expérience client', re: /client|achat|produit|magasin|restau|h[ôo]tel/i,
+    question: 'Pouvez-vous me décrire un moment marquant vécu récemment en tant que client : un achat, un repas, un service, un rendez-vous ? Par écrit ou en vocal.' },
+  { id: 'collaborateurs', title: 'Collaborateurs', re: /collab|[ée]quipe|salari|rh\b|management/i,
+    question: 'Pouvez-vous me décrire un moment marquant de votre journée de travail : une réunion, un échange avec un collègue, une situation sur le terrain ? Par écrit ou en vocal.' },
+  { id: 'direction', title: 'Comité de direction', re: /comit[ée]|direction|codir|comex|board|conseil/i,
+    question: 'Pensez à votre dernière réunion de direction ou de conseil : pouvez-vous me décrire le moment qui vous a le plus marqué ? Par écrit ou en vocal.' },
+];
+export const GENERIC_QUESTION = 'Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.';
+const words0 = (t) => String(t || '').split(/\s+/).filter(Boolean).length;
+
+export async function receiveSector(msg, member) {
+  const text = spoken(msg) || '';
+  const chosen = SECTORS.find((x) => msg.buttonId === `sector_${x.id}`) || (words0(text) <= 6 ? SECTORS.find((x) => x.re.test(text)) : null);
+  if (!chosen && words0(text) > 6) {
+    // La personne raconte directement un moment : on le prend tel quel.
+    await query(`update members set sector='autre', state='awaiting_experience', updated_at=now() where id=$1`, [member.id]);
+    return receiveExperience(msg, { ...member, sector: 'autre' });
+  }
+  if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
+  if (!chosen) {
+    await reply(msg.phone, SECTOR_PROMPT, { buttons: SECTORS.map((x) => ({ id: `sector_${x.id}`, title: x.title })) });
+    return 'onboarding_sector_again';
+  }
+  await query(`update members set sector=$2, state='awaiting_experience', updated_at=now() where id=$1`, [member.id, chosen.id]);
+  await reply(msg.phone, chosen.question);
+  return 'onboarding_sector';
 }
 
 // Membre au milieu du parcours (événement marquant ou relance) ?
 export async function inProgress(phone) {
-  return one(`select * from members where phone_hash=$1 and opted_out_at is null and state in ('awaiting_experience','awaiting_blindspot','awaiting_campaign_topic')`, [phoneHash(phone)]);
+  return one(`select * from members where phone_hash=$1 and opted_out_at is null and state in ('awaiting_sector','awaiting_experience','awaiting_blindspot','awaiting_campaign_topic')`, [phoneHash(phone)]);
 }
 
 export async function memberByPhone(phone) {
@@ -80,17 +115,15 @@ export async function optOutMember(phoneHashValue) {
   return Boolean(m);
 }
 
-const spoken = (msg) => (msg.kind === 'audio' ? msg.transcript : msg.body)?.trim();
-
 // Étape 1 : l'événement marquant -> relance sur un angle mort.
 export async function receiveExperience(msg, member) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
   const text = spoken(msg);
   if (!text) {
-    await reply(msg.phone, "Je n'ai pas pu lire ce message. Raconte-moi ce moment par écrit ou en vocal.");
+    await reply(msg.phone, "Je n'ai pas pu lire ce message. Racontez-moi ce moment par écrit ou en vocal.");
     return 'onboarding_unreadable';
   }
-  const { question } = await blindSpotQuestion({ experience: text, firstName: member.first_name });
+  const { question } = await blindSpotQuestion({ experience: text, firstName: member.first_name, register: 'vous' });
   await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', updated_at=now() where id=$1`, [member.id, text, question]);
   await reply(msg.phone, question);
   return 'onboarding_experience';
@@ -113,11 +146,12 @@ export async function receiveBlindspot(msg, member) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
   const answer = spoken(msg);
   if (!answer) {
-    await reply(msg.phone, "Je n'ai pas pu lire ce message. Tu peux me répondre par écrit ou en vocal.");
+    await reply(msg.phone, "Je n'ai pas pu lire ce message. Vous pouvez me répondre par écrit ou en vocal.");
     return 'onboarding_unreadable';
   }
   const thin = words(member.experience) + words(answer) < THIN_WORDS;
-  const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin });
+  const relance = member.relance_id ? await one('select org, audience, context from relances where id=$1', [member.relance_id]) : null;
+  const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin, sector: member.sector, relance });
   report.thin = thin && Boolean(report.example);
   report.quote = report.thin ? null : verifiedQuote(report.quote, member.experience, answer);
   let code = member.invite_code;
@@ -128,14 +162,15 @@ export async function receiveBlindspot(msg, member) {
   await query(`update members set blindspot=$2, report=$3, invite_code=$4, state='experienced', updated_at=now() where id=$1`, [member.id, answer, JSON.stringify(report), code]);
 
   if (report.thin) {
-    await reply(msg.phone, `J'ai très peu d'informations sur ton moment. Pour te montrer ce que LEMO capte, prenons un exemple :\n\n_« ${report.example} »_`);
+    await reply(msg.phone, `J'ai très peu d'informations sur votre moment. Pour vous montrer ce que LEMO capte, prenons un exemple :\n\n_« ${report.example} »_`);
     await pause(PAUSE_MS);
   }
   await reply(msg.phone, synthesisMessage(report));
   await pause(PAUSE_MS * 2);
-  await sendEnding(member, msg.phone, code); // test A/B : A = envoyer l'invitation, B = créer sa campagne
+  if (member.track === 'relance') await relanceEnding({ ...member, invite_code: code }, msg.phone); // campagne préparée pour son public
+  else await sendEnding(member, msg.phone, code); // test A/B : A = envoyer l'invitation, B = créer sa campagne
   const inviter = member.invited_by ? await one('select first_name from members where id=$1', [member.invited_by]) : null;
-  notifyNewFeedback({ firstName: member.first_name, inviter: inviter?.first_name }).catch((e) => console.error('[alerte]', e.message));
+  notifyNewFeedback({ firstName: member.first_name, inviter: inviter?.first_name, org: relance?.org }).catch((e) => console.error('[alerte]', e.message));
   return 'onboarding_report';
 }
 
@@ -145,15 +180,15 @@ export function synthesisMessage(r) {
   const comment = String(r.survey_comment || '').replace(/^[«"\s]+|[»"\s]+$/g, '');
   const lines = (r.lemo_lines || []).filter((l) => !/^d[ée]tail/i.test(l.label)).slice(0, 3);
   return [
-    r.business_context ? `_Ton moment est personnel. Transposons-le ${r.business_context}, là où une entreprise vend l'expérience._` : null,
+    r.business_context ? `_Votre moment est personnel. Transposons-le ${r.business_context}, là où une entreprise vend l'expérience._` : null,
     ['*Vu par LEMO, à chaud*', ...lines.map((l) => `*${l.label} :* ${l.text}`), r.quote ? `_« ${r.quote} »_` : null].filter(Boolean).join('\n'),
     [
       '*Enquête de satisfaction, à J+4*',
-      `Il aurait fallu retrouver le mail, ouvrir le lien, te souvenir et remplir le questionnaire. Réponse type : *${r.survey_score}/10*, « ${comment} ». ${r.survey_lost || ''}`.trim(),
+      `Il aurait fallu retrouver le mail, ouvrir le lien, vous souvenir et remplir le questionnaire. Réponse type : *${r.survey_score}/10*, « ${comment} ». ${r.survey_lost || ''}`.trim(),
     ].join('\n'),
     [
       '*La différence*',
-      "Tu as raconté ce moment à chaud, en deux messages, sur WhatsApp, l'outil que tu utilises déjà tous les jours. Une équipe peut donc ajuster ou réagir le jour même. Une enquête à J+4 arrive après l'oubli : la mémoire ne garde que le moment le plus fort et la fin, le reste se lisse en une note, trop tard pour décider.",
+      "Vous avez raconté ce moment à chaud, en deux messages, sur WhatsApp, l'outil que vous utilisez déjà tous les jours. Une équipe peut donc ajuster ou réagir le jour même. Une enquête à J+4 arrive après l'oubli : la mémoire ne garde que le moment le plus fort et la fin, le reste se lisse en une note, trop tard pour décider.",
     ].join('\n'),
   ].filter(Boolean).join('\n\n');
 }

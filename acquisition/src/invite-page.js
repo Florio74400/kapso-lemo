@@ -1,5 +1,5 @@
-// Page d'invitation LEMO, sur le modèle d'Instinct : minimale, tout en « tu ».
-// Écran 1 : « Bienvenue, Florio t'invite sur LEMO. » + Commencer
+// Page d'invitation LEMO, sur le modèle d'Instinct : minimale, au vouvoiement.
+// Écran 1 : « Bienvenue, Florio vous invite sur LEMO. » + Commencer (relance : « Bonjour David, Florio vous a préparé une démo »)
 // Écran 2 : le prénom + Continuer
 // Puis l'orbe se déplie en onde vocale et WhatsApp s'ouvre aussitôt.
 // Aperçu du lien dans WhatsApp : petite vignette (moins de 300 px), titre et phrase courts.
@@ -14,12 +14,13 @@ const JS_VERSION = asset('invite.js'); // chaque mise à jour contourne le cache
 const THUMB_VERSION = asset('lemo-thumb.png'); // idem pour le cache des aperçus WhatsApp
 const logo = fs.readFileSync(new URL('../public/lemo-mark.svg', import.meta.url), 'utf8').replace('fill="#1A1A1A"', 'fill="currentColor" aria-hidden="true"');
 
-export const PREVIEW_DESC = 'Une invitation privée d’un membre LEMO. Vis la data émotionnelle en temps réel, en un message WhatsApp.';
+export const PREVIEW_DESC = 'Une invitation privée d’un membre LEMO. Vivez la data émotionnelle en temps réel, en un message WhatsApp.';
 
-export function invitePage({ wa, waNumber = '', base, inviter, code = null }) {
-  const title = `${inviter} t'invite sur LEMO`;
+export function invitePage({ wa, waNumber = '', base, inviter, code = null, relance = null }) {
+  // Relance : on connaît déjà la personne, pas besoin de lui demander son prénom.
+  const title = relance ? `${relance.first_name}, Florio vous a préparé une démo LEMO` : `${inviter} vous invite sur LEMO`;
   // JSON dans une balise script : on neutralise « < » pour qu'aucune valeur ne puisse fermer la balise.
-  const cfg = JSON.stringify({ wa, waNumber: String(waNumber), code: code || '' }).replace(/</g, '\\u003c');
+  const cfg = JSON.stringify({ wa, waNumber: String(waNumber), code: code || '', relance: relance ? { code: relance.code, name: relance.first_name } : null }).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="fr">
 <head>
@@ -34,7 +35,7 @@ export function invitePage({ wa, waNumber = '', base, inviter, code = null }) {
 <meta property="og:description" content="${esc(PREVIEW_DESC)}">
 <meta property="og:image" content="${esc(base)}/public/lemo-thumb.png?v=${THUMB_VERSION}">
 <meta property="og:image:width" content="200"><meta property="og:image:height" content="200">
-<meta property="og:url" content="${esc(base)}/i${code ? `/${esc(code)}` : ''}">
+<meta property="og:url" content="${esc(base)}${relance ? `/r/${esc(relance.code)}` : `/i${code ? `/${esc(code)}` : ''}`}">
 <meta name="twitter:card" content="summary">
 <link rel="preload" href="/public/montserrat.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -86,13 +87,13 @@ button,input{font:inherit;color:inherit}
       <canvas class="orb" id="orb" aria-hidden="true"></canvas>
       <div class="screens">
         <section class="screen" id="s1" aria-labelledby="t1">
-          <h1 class="title" id="t1">Bienvenue, ${esc(inviter)}<br>t'invite sur LEMO.</h1>
+          <h1 class="title" id="t1">${relance ? `Bonjour ${esc(relance.first_name)},<br>Florio vous a préparé<br>une démo LEMO.` : `Bienvenue, ${esc(inviter)}<br>vous invite sur LEMO.`}</h1>
           <button class="cta" id="start" type="button">Commencer</button>
         </section>
         <section class="screen is-pre" id="s2" hidden>
           <form class="field" id="form" novalidate>
-            <label class="sr" for="prenom">Ton prénom</label>
-            <input id="prenom" name="prenom" type="text" placeholder="Ton prénom" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="go" maxlength="40" required>
+            <label class="sr" for="prenom">Votre prénom</label>
+            <input id="prenom" name="prenom" type="text" placeholder="Votre prénom" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="go" maxlength="40" required>
             <button class="btn" type="submit">Continuer
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </button>

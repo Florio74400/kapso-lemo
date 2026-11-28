@@ -21,6 +21,8 @@ const ICON = {
   menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
   chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
   chevron: '<polyline points="6 9 12 15 18 9"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
 };
 const icon = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
@@ -159,7 +161,7 @@ const initials = (n) => String(n || '?').trim().slice(0, 2).toUpperCase();
 const phoneFmt = (p) => (p ? `+${p}`.replace(/^\+33(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/, '+33 $1 $2 $3 $4 $5') : '');
 
 export function defaultMessage(m) {
-  return m.report?.founder_message || `Salut ${m.first_name || ''}, c’est Florio, fondateur de LEMO. Merci d’avoir testé LEMO ! Si cela éveille ton intérêt, serais-tu dispo pour en discuter ?`.replace('Salut ,', 'Salut,');
+  return m.report?.founder_message || `Bonjour ${m.first_name || ''}, c’est Florio, fondateur de LEMO. Merci d’avoir testé LEMO ! Si cela éveille votre intérêt, seriez-vous disponible pour en discuter ?`.replace('Bonjour ,', 'Bonjour,');
 }
 
 // Invitations d'une personne : combien d'invités sont arrivés, combien il en reste, et de quoi en ajouter.
@@ -240,6 +242,7 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   <div class="brand"><strong>LEMO</strong><span class="sub" style="font-size:12px;margin:0">Acquisition</span></div>
   <nav class="nav">
     <a class="${active === 'members' ? 'on' : ''}" href="/early-adopters">${icon('users')} Early adopters <span class="count">${todo}</span></a>
+    <a class="${active === 'relances' ? 'on' : ''}" href="/relances">${icon('target')} Relances</a>
   </nav>
   <div class="group">Administration</div>
   <nav class="nav">
@@ -385,8 +388,7 @@ button:hover{background:#6B7CFF}
 
 // Page ouverte par un participant (lien transféré par un dirigeant) : aperçu WhatsApp clair, puis WhatsApp aussitôt.
 export function campaignPage({ campaign: c, wa, base }) {
-  const vous = c.register === 'vous';
-  const title = vous ? `${c.leader || 'On'} vous demande votre avis` : `${c.leader || 'On'} te demande ton avis`;
+  const title = `${c.leader || 'On'} vous demande votre avis`;
   const desc = 'Deux petites questions, une minute, sur WhatsApp. Par écrit ou en vocal.';
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FFFFFF">${APP_ICONS}<title>${esc(title)}</title>
@@ -403,4 +405,80 @@ a.b{display:inline-block;margin-top:26px;background:#1A1A1A;color:#fff;text-deco
 </style></head><body><main>
 <h1>${esc(title)}</h1><p>${esc(desc)}</p><a class="b" href="${esc(wa)}">Ouvrir WhatsApp</a>
 </main><script>location.replace(${JSON.stringify(wa).replace(/</g, '\\u003c')})</script></body></html>`;
+}
+
+
+// ---------- Relances : comptes préparés un par un (UTMB, Accor Arena…) ----------
+function relanceStatus(r) {
+  if (r.contacted_lemo) return ['done', 'A contacté LEMO'];
+  if (r.answers) return ['done', `${r.answers} retour${r.answers > 1 ? 's' : ''} reçu${r.answers > 1 ? 's' : ''}`];
+  if (r.forwarded) return ['todo', 'Campagne transférée'];
+  if (r.member_state === 'experienced') return ['todo', 'Démo terminée'];
+  if (r.member_id) return ['wip', 'Démo en cours'];
+  if (r.opened_at) return ['wip', 'Lien ouvert'];
+  return ['', 'Pas encore envoyé'];
+}
+
+export function relancesView({ company, relances, todo, base, invite }) {
+  const cards = relances.map((r) => {
+    const [dot, label] = relanceStatus(r);
+    const link = `${base}/r/${r.code}`;
+    const send = r.phone ? `https://wa.me/${r.phone}?text=${encodeURIComponent(invite(r))}` : null;
+    return `<article class="person" data-id="${esc(r.id)}">
+  <div class="row">
+    <div class="id"><div class="avatar">${esc(initials(r.org))}</div><div><div class="name">${esc(r.org)}</div>
+      <div class="meta">${esc(r.first_name)}${r.role ? ` · ${esc(r.role)}` : ''}</div></div></div>
+    <div class="moment"><div class="clip">Public : ${esc(r.audience)}</div><div class="blind clip">Campagne : ${esc(r.campaign_title)}</div></div>
+    <div class="state"><span class="pill"><span class="dot ${dot}"></span>${esc(label)}</span></div>
+    <div class="actions">
+      ${send ? `<a class="wa" href="${esc(send)}" target="_blank" rel="noopener">${icon('chat', 16)} Envoyer le lien</a>` : `<button class="wa" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier le lien</button>`}
+      <button class="more" type="button" data-toggle aria-label="Voir le détail">${icon('chevron', 18)}</button>
+    </div>
+  </div>
+  <div class="detail">
+    <div>
+      <h3>Sa démo commence par</h3><p class="quote">${esc(r.moment_question)}</p>
+      <h3>Puis la campagne pour ${esc(r.audience)}</h3><p class="quote">${esc(r.campaign_question)}</p>
+      ${r.report?.lemo_lines ? `<h3>Vu par LEMO</h3><p>${r.report.lemo_lines.slice(0, 3).map((l) => `<strong>${esc(l.label)} :</strong> ${esc(l.text)}`).join('<br>')}</p>` : ''}
+      <h3>Suivi</h3><p>${r.participants} participant${r.participants > 1 ? 's' : ''} · ${r.answers} retour${r.answers > 1 ? 's' : ''} complet${r.answers > 1 ? 's' : ''}</p>
+    </div>
+    <div>
+      <h3>Le lien</h3><p><code>${esc(link)}</code></p>
+      <div class="send"><a class="chip" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu de la page</a><button class="chip" type="button" data-copy="${esc(link)}">Copier le lien</button><a class="chip" href="/relances/${esc(r.id)}">Modifier</a></div>
+      ${r.phone ? '' : '<p class="note">Ajoutez son numéro pour l’envoyer depuis votre WhatsApp en une touche.</p>'}
+      <h3>Message d’envoi prêt</h3><p class="quote">${esc(invite(r))}</p>
+    </div>
+  </div>
+</article>`;
+  });
+  const body = `<div class="head"><div><h1>Relances</h1><p class="sub">Une démo préparée pour chaque compte : il la vit, puis la fait vivre à son public.</p></div>
+    <a class="ghost" href="/relances/new">${icon('plus', 16)} Ajouter un compte</a></div>
+  <section class="people" style="margin-top:24px">${cards.join('') || '<div class="empty">Aucun compte pour l’instant.</div>'}</section>`;
+  const script = `(function(){
+  document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Lien copié'},function(){prompt('Lien',u)})})});
+  document.querySelectorAll('.person').forEach(function(p){var t=p.querySelector('[data-toggle]');if(t)t.addEventListener('click',function(){p.classList.toggle('open')})});
+})();`;
+  return shell({ company, active: 'relances', todo, title: 'Relances', body, script });
+}
+
+export function relanceFormView({ company, r = {}, error = '', todo }) {
+  const f = (name, label, help = '', type = 'input', ph = '') => `<div class="field"><label for="${name}">${label}</label>
+    ${type === 'textarea' ? `<textarea id="${name}" name="${name}" rows="3" placeholder="${esc(ph)}" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;font-size:15px">${esc(r[name] || '')}</textarea>` : `<input id="${name}" name="${name}" value="${esc(r[name] || '')}" placeholder="${esc(ph)}">`}
+    ${help ? `<p class="help">${help}</p>` : ''}</div>`;
+  const body = `<div class="head"><div><h1>${r.id ? `Modifier · ${esc(r.org)}` : 'Ajouter un compte'}</h1><p class="sub">Laissez vides les questions : LEMO les rédige à partir de la fiche. Vous pourrez les retoucher ensuite.</p></div></div>
+  <form class="card form" method="post" action="${r.id ? `/relances/${esc(r.id)}` : '/relances'}" style="margin-top:24px">
+    ${error ? `<p style="color:var(--red-ink)">${esc(error)}</p>` : ''}
+    ${f('org', 'Organisation', '', 'input', 'UTMB')}
+    ${f('first_name', 'Prénom de la personne', '', 'input', 'David')}
+    ${f('role', 'Rôle', 'Facultatif.', 'input', 'Directeur de l’expérience')}
+    ${f('phone', 'Son numéro WhatsApp', 'Facultatif, format international sans le + : pour lui envoyer le lien en une touche.', 'input', '33612345678')}
+    ${f('audience', 'Son public pour la campagne', 'À qui il fera vivre LEMO : ses bénévoles, ses invités VIP, son équipe…', 'input', 'les bénévoles et les professionnels du territoire')}
+    ${f('context', 'Ce que vous savez du compte', 'Jamais montré tel quel : sert à adapter les questions. Ne mettez que des faits.', 'textarea', 'Échanges, enjeux, ce qu’il veut voir…')}
+    ${f('moment_question', 'Question qui ouvre sa démo', 'Vide = rédigée par LEMO.', 'textarea')}
+    ${f('campaign_title', 'Titre de la campagne', 'Vide = rédigé par LEMO.')}
+    ${f('campaign_subject', 'Sujet dans le message transféré', 'Ex : « votre dernière soirée en loge à l’Accor Arena ». Vide = rédigé par LEMO.')}
+    ${f('campaign_question', 'Question posée à son public', 'Vide = rédigée par LEMO.', 'textarea')}
+    <div><button class="wa" type="submit">${r.id ? 'Enregistrer' : 'Créer la relance'}</button> <a class="ghost" href="/relances" style="margin-left:8px">Annuler</a></div>
+  </form>`;
+  return shell({ company, active: 'relances', todo, title: 'Relances', body });
 }

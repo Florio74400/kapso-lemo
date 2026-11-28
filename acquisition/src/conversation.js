@@ -7,6 +7,7 @@ import { sendText, sendButtons, sendList, sendCtaUrl, showTyping, sendReaction }
 import * as alerts from './alerts.js';
 import * as onboarding from './onboarding.js';
 import * as campaigns from './campaigns.js';
+import * as relances from './relances.js';
 import { classifyOwnerMessage, decideFollowup, analyzeFeedback } from './llm.js';
 import { buildReport } from './report.js';
 import { answerForManager } from './insights.js';
@@ -117,6 +118,9 @@ async function route(msg) {
   // Participant d'une campagne créée par un early adopter (« … (campagne ABC123) »), puis ses réponses.
   const campaignCode = text.match(campaigns.CAMPAIGN_RE)?.[1];
   if (campaignCode) return campaigns.participantStart(msg, campaignCode);
+  // Relance : lien préparé par le fondateur pour un compte (« … (relance ABC123) »)
+  const relanceCode = text.match(relances.RELANCE_RE)?.[1];
+  if (relanceCode) return relances.welcomeRelance(msg, relanceCode);
   // Accueil des early adopters (« Hey LEMO, c'est Florio ! »), puis leur première expérience
   if (onboarding.HEY_RE.test(text)) {
     // Une seule démo par personne (le fondateur peut recommencer pour ses tests)
@@ -129,6 +133,7 @@ async function route(msg) {
     if (participant) return campaigns.participantAnswer(msg, participant);
     const newMember = await onboarding.inProgress(msg.phone);
     if (newMember) {
+      if (newMember.state === 'awaiting_sector') return onboarding.receiveSector(msg, newMember);
       if (newMember.state === 'awaiting_campaign_topic') return campaigns.receiveTopic(msg, newMember);
       if (newMember.state === 'awaiting_blindspot') return onboarding.receiveBlindspot(msg, newMember);
       return onboarding.receiveExperience(msg, newMember);
@@ -326,7 +331,7 @@ async function optOut(msg, hash) {
     return 'opted_out';
   }
   if (await onboarding.optOutMember(hash)) {
-    await reply(msg.phone, "C'est noté : tu ne recevras plus de messages de LEMO, et tes réponses ont été supprimées. Écris « Hey LEMO » si tu changes d'avis.");
+    await reply(msg.phone, "C'est noté : vous ne recevrez plus de messages de LEMO, et vos réponses ont été supprimées. Écrivez « Hey LEMO » si vous changez d'avis.");
     return 'opted_out';
   }
   const active = await query(

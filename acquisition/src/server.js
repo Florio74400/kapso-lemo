@@ -10,8 +10,9 @@ import { buildReport } from './report.js';
 import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
-import { earlyAdoptersView, settingsView, loginView, campaignPage } from './crm-view.js';
-import { logEvent, inviteShareText, campaignByCode, participantHello, referentText } from './campaigns.js';
+import { earlyAdoptersView, settingsView, loginView, campaignPage, relancesView, relanceFormView } from './crm-view.js';
+import { saveRelance, listRelances, relanceInvite } from './relances.js';
+import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
 // Les robots d'aperçu (WhatsApp, réseaux) ne comptent ni comme des visites ni comme des clics.
 const isPreviewBot = (req) => {
@@ -121,16 +122,25 @@ export function createApp() {
   app.get('/go/c/:code', async (req, res) => {
     const c = await campaignByCode(req.params.code);
     if (!c) return res.status(404).send('Campagne introuvable');
-    if (!isPreviewBot(req)) await logEvent(c.member_id, 'B', 'forward_click');
+    if (!isPreviewBot(req)) await logEvent(c.member_id, trackVariant(c), 'forward_click');
     res.redirect(302, `https://wa.me/?text=${encodeURIComponent(c.forward_message)}`);
   });
   // Lien reçu par un participant : aperçu WhatsApp (« Florio vous demande votre avis »), puis ouverture de WhatsApp.
   app.get('/c/:code', async (req, res) => {
     const c = await campaignByCode(req.params.code);
     if (!c) return res.status(404).send('Ce lien de campagne n’est plus valable.');
-    if (!isPreviewBot(req)) await logEvent(c.member_id, 'B', 'participant_open');
+    if (!isPreviewBot(req)) await logEvent(c.member_id, trackVariant(c), 'participant_open');
     const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(participantHello(c, c.leader))}`;
     res.send(campaignPage({ campaign: c, wa, base: config.publicUrl }));
+  });
+
+  // Lien de relance préparé pour un compte : « Bonjour David, Florio vous a préparé une démo LEMO ».
+  app.get('/r/:code', async (req, res) => {
+    const r = await one('select id, code, first_name, org from relances where code=$1', [String(req.params.code).toUpperCase()]);
+    if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
+    if (!isPreviewBot(req) && req.query.demo !== '1') await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);
+    const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(`Hey LEMO, c'est ${r.first_name} ! (relance ${r.code})`)}`;
+    res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: r }));
   });
 
   // Suivi de l'entonnoir : clic sur « Continuer » (le prénom n'est pas enregistré ici).
@@ -300,19 +310,19 @@ export function createApp() {
 
   // CRM Early adopters : qui recontacter, avec un message WhatsApp prêt (mise en page dédiée, pensée pour le mobile).
   const MEMBER_FILTERS = {
-    todo: `m.report is not null and m.contacted_at is null and m.opted_out_at is null`,
-    wip: `m.report is null and m.opted_out_at is null`,
-    done: `m.contacted_at is not null and m.opted_out_at is null`,
-    all: `true`,
+    todo: `m.track='prospection' and m.report is not null and m.contacted_at is null and m.opted_out_at is null`,
+    wip: `m.track='prospection' and m.report is null and m.opted_out_at is null`,
+    done: `m.track='prospection' and m.contacted_at is not null and m.opted_out_at is null`,
+    all: `m.track='prospection'`,
   };
   app.get('/early-adopters', auth, async (req, res) => {
     const filter = MEMBER_FILTERS[req.query.f] ? req.query.f : 'todo';
     const funnel = await one(`select
       (select count(*)::int from invite_events where kind='view') as views,
       (select count(*)::int from invite_events where kind='continue') as continues,
-      (select count(*)::int from members) as hey,
-      (select count(*)::int from members where experience is not null or opted_out_at is not null) as told,
-      (select count(*)::int from members where report is not null) as reported,
+      (select count(*)::int from members where track='prospection') as hey,
+      (select count(*)::int from members where track='prospection' and (experience is not null or opted_out_at is not null)) as told,
+      (select count(*)::int from members where track='prospection' and report is not null) as reported,
       (select count(*)::int from members where invited_by is not null) as invited`);
     const counts = await one(`select ${Object.entries(MEMBER_FILTERS).map(([k, w]) => `count(*) filter (where ${w})::int as ${k}`).join(', ')} from members m`);
     const members = await query(`select m.*, i.first_name as inviter,
@@ -354,8 +364,28 @@ export function createApp() {
     res.sendStatus(204);
   });
 
+  // ---------- Relances ----------
+  const todoCount = async () => (await one(`select count(*)::int as n from members where track='prospection' and report is not null and contacted_at is null and opted_out_at is null`)).n;
+  app.get('/relances', auth, async (req, res) => {
+    res.send(relancesView({ company: req.company, relances: await listRelances(), todo: await todoCount(), base: config.publicUrl, invite: relanceInvite }));
+  });
+  app.get('/relances/new', auth, async (req, res) => res.send(relanceFormView({ company: req.company, todo: await todoCount() })));
+  app.get('/relances/:id', auth, async (req, res) => {
+    const r = await one('select * from relances where id::text=$1', [req.params.id]);
+    if (!r) return res.redirect('/relances');
+    res.send(relanceFormView({ company: req.company, r, todo: await todoCount() }));
+  });
+  app.post(['/relances', '/relances/:id'], auth, async (req, res) => {
+    try {
+      await saveRelance(req.body, req.params.id || null);
+      res.redirect(303, '/relances');
+    } catch (err) {
+      res.status(400).send(relanceFormView({ company: req.company, r: { ...req.body, id: req.params.id }, error: err.message, todo: await todoCount() }));
+    }
+  });
+
   app.get('/settings', auth, async (req, res) => {
-    const todo = (await one(`select count(*)::int as n from members where report is not null and contacted_at is null and opted_out_at is null`)).n;
+    const todo = await todoCount();
     const settings = {
       alert_email: req.company.alert_email,
       email_ready: Boolean(process.env.RESEND_API_KEY),

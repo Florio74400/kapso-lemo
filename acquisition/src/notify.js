@@ -6,8 +6,8 @@
 import { config } from './config.js';
 import { one } from './db.js';
 
-export async function notifyNewFeedback({ firstName, inviter }) {
-  const title = `LEMO : ${firstName || 'quelqu’un'} a terminé son parcours`;
+export async function notifyNewFeedback({ firstName, inviter, org }) {
+  const title = `LEMO : ${firstName || 'quelqu’un'}${org ? ` (${org})` : ''} a terminé son parcours`;
   const body = `${firstName || 'Un early adopter'}${inviter ? `, invité par ${inviter},` : ''} vient de raconter son moment. Sa fiche et le bouton « Écrire » t'attendent dans le CRM.`;
   const link = `${config.publicUrl}/early-adopters`;
   const jobs = [];

@@ -16,10 +16,13 @@ const spoken = (msg) => (msg.kind === 'audio' ? msg.transcript : msg.body)?.trim
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.randomBytes(6), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
 
-const T = (c, tu, vous) => (c.register === 'vous' ? vous : tu);
+const T = (_c, _tu, vous) => vous; // LEMO vouvoie toujours
 
 export const CAMPAIGN_RE = /\(campagne\s+([A-Z0-9]{6})\)/i;
 export const START_RE = /^\s*cr[ée]er\s+(ma\s+)?campagne/i;
+
+// Les campagnes d'un compte en relance sont comptées à part (« R »), hors test A/B.
+export const trackVariant = (row) => (row?.track === 'relance' ? 'R' : 'B');
 
 export async function logEvent(memberId, variant, kind) {
   await query('insert into ab_events (member_id, variant, kind) values ($1,$2,$3)', [memberId, variant, kind]).catch((e) => console.error('[ab]', e.message));
@@ -42,13 +45,13 @@ export async function sendEnding(member, phone, inviteCode) {
   if (variant === 'A') {
     await reply(
       phone,
-      `Merci${name}. Tes ${total} invitations sont débloquées.\n\nFais vivre LEMO à ${total} personnes de ton choix : touche le bouton, choisis un contact, le message est prêt.`,
+      `Merci${name}. Vos ${total} invitations sont débloquées.\n\nFaites vivre LEMO à ${total} personnes de votre choix : touchez le bouton, choisissez un contact, le message est prêt.`,
       { cta: { text: "Envoyer l'invitation", url: `${config.publicUrl}/go/i/${inviteCode}`, footer: `${total} invitations · lien personnel` } },
     );
   } else {
     await reply(
       phone,
-      `Merci${name}. Tes ${total} invitations sont débloquées.\n\nUtilise-les pour lancer ta propre campagne : tu choisis un sujet, LEMO rédige la question, et ${total} personnes de ton choix te répondent à chaud, sur WhatsApp.`,
+      `Merci${name}. Vos ${total} invitations sont débloquées.\n\nUtilisez-les pour lancer votre propre campagne : vous choisissez un sujet, LEMO rédige la question, et ${total} personnes de votre choix vous répondent à chaud, sur WhatsApp.`,
       { buttons: [{ id: 'campaign_start', title: 'Créer ma campagne' }] },
     );
   }
@@ -58,7 +61,7 @@ export async function sendEnding(member, phone, inviteCode) {
 
 // Texte partagé par la variante A (ouvert après le clic suivi sur /go/i/CODE).
 export function inviteShareText(inviteCode) {
-  return `Je t'invite sur LEMO : la data émotionnelle en temps réel, en un message WhatsApp. Accès sur invitation uniquement, essaie : ${config.publicUrl}/i/${inviteCode}`;
+  return `Je vous invite sur LEMO : la data émotionnelle en temps réel, en un message WhatsApp. Accès sur invitation uniquement, essayez : ${config.publicUrl}/i/${inviteCode}`;
 }
 
 // ---------- Variante B, côté dirigeant ----------
@@ -80,7 +83,7 @@ export async function endOfDemo(msg, member) {
   const total = member.invites_total;
   await reply(
     msg.phone,
-    `Ta démo LEMO est terminée, merci pour ces échanges.\n\nPour aller plus loin :\n• inviter ${total} personnes à vivre LEMO : ${config.publicUrl}/go/i/${member.invite_code}\n• en savoir plus sur la mise en place de LEMO : contacte l'équipe LEMO avec le bouton.`,
+    `Votre démo LEMO est terminée, merci pour ces échanges.\n\nPour aller plus loin :\n${member.track === 'relance' ? '' : `• inviter ${total} personnes à vivre LEMO : ${config.publicUrl}/go/i/${member.invite_code}\n`}• en savoir plus sur la mise en place de LEMO : contactez l'équipe LEMO avec le bouton.`,
     { cta: { text: 'Contacter LEMO', url: `${config.publicUrl}/go/r/${member.invite_code}`, footer: 'Réponse personnelle, sans engagement' } },
   );
   await logEvent(member.id, member.variant, 'limit_shown');
@@ -109,7 +112,7 @@ export async function startCampaign(msg, member) {
   await logEvent(member.id, 'B', 'cta_click');
   await reply(
     msg.phone,
-    "Très bien. Sur quel moment veux-tu le ressenti de tes 5 personnes ?\n\nPar exemple : l'accueil de ton restaurant ce midi, la réunion d'équipe de ce matin, la livraison d'une commande client. En une phrase, par écrit ou en vocal.",
+    "Très bien. Sur quel moment voulez-vous le ressenti de vos 5 personnes ?\n\nPar exemple : l'accueil de votre restaurant ce midi, la réunion d'équipe de ce matin, la livraison d'une commande client. En une phrase, par écrit ou en vocal.",
   );
   return 'campaign_start';
 }
@@ -118,10 +121,10 @@ export async function receiveTopic(msg, member) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
   const topic = spoken(msg);
   if (!topic) {
-    await reply(msg.phone, "Je n'ai pas pu lire ce message. Dis-moi en une phrase sur quel moment tu veux leur avis.");
+    await reply(msg.phone, "Je n'ai pas pu lire ce message. Dites-moi en une phrase sur quel moment vous voulez leur avis.");
     return 'campaign_unreadable';
   }
-  const draft = await campaignDraft({ leaderName: member.first_name, topic });
+  const draft = { ...(await campaignDraft({ leaderName: member.first_name, topic })), register: 'vous' };
   let code = null;
   for (let i = 0; !code && i < 5; i++) {
     const c = newCode();
@@ -137,7 +140,7 @@ export async function receiveTopic(msg, member) {
   const n = member.invites_total;
   await reply(
     msg.phone,
-    `*Ta campagne est prête*\n*Sujet :* ${draft.title}\n*La question :* « ${draft.question} »\n\nTouche le bouton et choisis jusqu'à ${n} personnes : le message est prêt. Leurs retours arrivent ici, à chaud, sans leur numéro.`,
+    `*Votre campagne est prête*\n*Sujet :* ${draft.title}\n*La question :* « ${draft.question} »\n\nTouchez le bouton et choisissez jusqu'à ${n} personnes : le message est prêt. Leurs retours arrivent ici, à chaud, sans leur numéro.`,
     { cta: { text: 'Envoyer la campagne', url: `${config.publicUrl}/go/c/${code}`, footer: `${n} personnes · réponses sans numéro` } },
   );
   return 'campaign_created';
@@ -161,14 +164,14 @@ export function participantHello(campaign, leader) {
 
 export async function campaignByCode(code) {
   return one(
-    `select c.*, m.first_name as leader, m.phone as leader_phone, m.invites_total from campaigns c join members m on m.id=c.member_id where c.code=$1`,
+    `select c.*, m.first_name as leader, m.phone as leader_phone, m.invites_total, m.track from campaigns c join members m on m.id=c.member_id where c.code=$1`,
     [String(code || '').toUpperCase()],
   );
 }
 
 export async function participantInProgress(phone) {
   return one(
-    `select r.*, c.code, c.question, c.topic, c.register, c.title, c.member_id, m.first_name as leader
+    `select r.*, c.code, c.question, c.topic, c.register, c.title, c.member_id, m.first_name as leader, m.track
      from campaign_responses r join campaigns c on c.id=r.campaign_id join members m on m.id=c.member_id
      where r.phone_hash=$1 and r.state in ('awaiting_answer','awaiting_followup') order by r.created_at desc limit 1`,
     [phoneHash(phone)],
@@ -194,7 +197,7 @@ export async function participantStart(msg, code) {
   } else {
     await query(`update campaign_responses set state='awaiting_answer', phone=$2 where id=$1 and state <> 'done'`, [existing.id, msg.phone]);
   }
-  await logEvent(c.member_id, 'B', 'participant_start');
+  await logEvent(c.member_id, trackVariant(c), 'participant_start');
   await reply(
     msg.phone,
     T(
@@ -216,7 +219,7 @@ export async function participantAnswer(msg, r) {
     return 'participant_unreadable';
   }
   if (r.state === 'awaiting_answer') {
-    const { question } = await blindSpotQuestion({ experience: text, register: r.register });
+    const { question } = await blindSpotQuestion({ experience: text, register: 'vous' });
     await query(`update campaign_responses set answer=$2, followup=$3, state='awaiting_followup' where id=$1`, [r.id, text, question]);
     await reply(msg.phone, question);
     return 'participant_answer';
@@ -224,7 +227,7 @@ export async function participantAnswer(msg, r) {
   const report = await campaignResponseAnalysis({ topic: r.topic, question: r.question, answer: r.answer, followup: r.followup, followupAnswer: text });
   report.quote = verifiedQuote(report.quote, r.answer, text);
   await query(`update campaign_responses set followup_answer=$2, analysis=$3, state='done', completed_at=now(), phone=null where id=$1`, [r.id, text, JSON.stringify(report)]);
-  await logEvent(r.member_id, 'B', 'participant_done');
+  await logEvent(r.member_id, trackVariant(r), 'participant_done');
   await reply(
     msg.phone,
     T(

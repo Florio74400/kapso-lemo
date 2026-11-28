@@ -365,14 +365,14 @@ test('réactions : emoji adapté au contenu, jamais de sourire sur un problème'
 
 test('invitation : page minimale, relance, synthèse en deux parties, 5 invitations à transférer', async () => {
   const page = await fetch(`${base}/i`).then((r) => r.text());
-  assert.match(page, /og:title" content="Florio t&#39;invite sur LEMO"/);
-  assert.match(page, /og:description" content="Une invitation privée d’un membre LEMO\./);
+  assert.match(page, /og:title" content="Florio vous invite sur LEMO"/);
+  assert.match(page, /og:description" content="Une invitation privée d’un membre LEMO\. Vivez/);
   assert.match(page, /og:image" content="[^"]+\/public\/lemo-thumb\.png\?v=\w+"/);
   assert.match(page, /og:image:width" content="200"/);
-  assert.match(page, />Bienvenue, Florio<br>t'invite sur LEMO\.<\/h1>/);
+  assert.match(page, />Bienvenue, Florio<br>vous invite sur LEMO\.<\/h1>/);
   assert.match(page, />Commencer</);
-  assert.match(page, /placeholder="Ton prénom"/);
-  assert.doesNotMatch(page, /Confidentialité|lemohq|Bonjour|votre/i);
+  assert.match(page, /placeholder="Votre prénom"/);
+  assert.doesNotMatch(page, /Confidentialité|lemohq|\bton\b|\bt'invite/i);
   const js = await fetch(`${base}/public/invite.js`).then((r) => r.text());
   assert.match(js, /Hey LEMO, c'est /, 'message prérempli reconnu par LEMO');
   const thumb = await fetch(`${base}/public/lemo-thumb.png`);
@@ -383,12 +383,16 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   const outsOf = async (phone) => (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)])).map((r) => r.body);
   await say(P, "Hey LEMO, c'est florio !");
   let outs = await outsOf(P);
-  assert.equal(outs.length, 4, 'quatre messages d’accueil');
-  assert.match(outs[0], /^Hello Florio\. Je suis LEMO/);
-  assert.match(outs[1], /5 invitations, débloquées après ta première expérience/);
-  assert.match(outs[2], /Le plus simple pour comprendre.*confidentielles\. Seul Florio, le fondateur, pourra te recontacter\. Écris STOP/);
+  assert.equal(outs.length, 4, 'trois messages d’accueil puis le choix du secteur');
+  assert.match(outs[0], /^Bonjour Florio\. Je suis LEMO/);
+  assert.match(outs[1], /Vous disposez de 5 invitations, débloquées après votre première expérience/);
+  assert.match(outs[2], /Le plus simple pour comprendre.*confidentielles\. Seul Florio, le fondateur, pourra vous recontacter\. Écrivez STOP/);
   assert.doesNotMatch(outs[2], /lit|lire|accès/);
-  assert.match(outs[3], /événement marquant de ta journée/);
+  assert.equal(outs[3], 'Pour que la démo vous parle, vous l’imaginez plutôt pour :\n[Expérience client] [Collaborateurs] [Comité de direction]'.split('\n')[0]);
+  // Secteur en une touche : la question du moment s'adapte
+  await say(P, 'Expérience client', { buttonId: 'sector_client' });
+  assert.match(await lastOut(P), /^Pouvez-vous me décrire un moment marquant vécu récemment en tant que client/);
+  assert.equal((await one('select sector from members where phone_hash=$1', [phoneHash(P)])).sector, 'client');
 
   // Événement marquant -> relance
   await say(P, "Ce midi, déjeuner avec un client important dans une brasserie bondée : l'ambiance était tendue au début, on attendait les plats depuis longtemps, puis tout s'est détendu.");
@@ -404,16 +408,15 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   assert.equal(m.invites_total, 5);
   assert.match(m.invite_code, /^[A-Z0-9]{6}$/);
   outs = await outsOf(P);
-  assert.equal(outs.length, 7, 'synthèse puis invitations, sans image');
-  assert.match(outs[3], /^Peux-tu me décrire un événement marquant de ta journée \?/);
+  assert.equal(outs.length, 8, 'synthèse puis invitations, sans image');
   assert.ok(!outs.some((b) => /^\[image\]/.test(b)), 'ni courbe ni vue dirigeant');
-  const synth = outs[5];
+  const synth = outs[6];
   assert.match(synth, /^\*Vu par LEMO, à chaud\*\n\*Ressenti :\* /);
   assert.match(synth, /\n\n\*Enquête de satisfaction, à J\+4\*\nIl aurait fallu retrouver le mail.*Réponse type : \*7\/10\*, « Bien, rien à signaler\. »/);
-  assert.match(synth, /\n\n\*La différence\*\nTu as raconté ce moment à chaud.*WhatsApp.*le moment le plus fort et la fin/);
+  assert.match(synth, /\n\n\*La différence\*\nVous avez raconté ce moment à chaud.*WhatsApp.*le moment le plus fort et la fin/);
   assert.doesNotMatch(synth, /plus riche|[—–]/);
-  const invite = outs[6];
-  assert.match(invite, /^Merci Florio\. Tes 5 invitations sont débloquées\./);
+  const invite = outs[7];
+  assert.match(invite, /^Merci Florio\. Vos 5 invitations sont débloquées\.\n\nFaites vivre LEMO/);
   // Variante A (premier parcours) : le bouton passe par un lien suivi, puis ouvre le partage WhatsApp
   assert.equal(m.variant, 'A');
   const go = invite.match(/\[Envoyer l'invitation\] (\S+)$/)[1];
@@ -422,7 +425,7 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   const click = await fetch(go.replace(/^https?:\/\/[^/]+/, base), { redirect: 'manual', headers: BROWSER });
   assert.equal(click.status, 302);
   const share = decodeURIComponent(click.headers.get('location').match(/^https:\/\/wa\.me\/\?text=(.+)$/)[1]);
-  assert.match(share, new RegExp(`^Je t'invite sur LEMO.*/i/${m.invite_code}$`));
+  assert.match(share, new RegExp(`^Je vous invite sur LEMO.*/i/${m.invite_code}$`));
   await fetch(go.replace(/^https?:\/\/[^/]+/, base), { redirect: 'manual', headers: { 'user-agent': 'WhatsApp/2.24.1 A' } });
   assert.equal((await one(`select count(*)::int as n from ab_events where member_id=$1 and kind='cta_click'`, [m.id])).n, 1, 'le robot d’aperçu ne compte pas');
   assert.ok(!(await outsOf('33699990000')).length, 'plus d’alerte « nouvel early adopter »');
@@ -431,14 +434,18 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   const T = '33655554444';
   await say(T, "Hey LEMO, c'est Léa !");
   await say(T, 'Un café.');
+  assert.match(await lastOut(T), /^Pour que la démo vous parle/, 'pas de secteur choisi : on repose la question');
+  await say(T, 'Collaborateurs', { buttonId: 'sector_collaborateurs' });
+  assert.match(await lastOut(T), /journée de travail/);
+  await say(T, 'Un café.');
   await say(T, 'Bien.');
   const t = await outsOf(T);
-  assert.match(t[t.length - 3], /^J'ai très peu d'informations sur ton moment\. Pour te montrer ce que LEMO capte, prenons un exemple :\n\n_« .+ »_$/);
+  assert.match(t[t.length - 3], /^J'ai très peu d'informations sur votre moment\. Pour vous montrer ce que LEMO capte, prenons un exemple :\n\n_« .+ »_$/);
   assert.match(t[t.length - 2], /^\*Vu par LEMO, à chaud\*/);
 
   // Lien personnel : « Florio t'invite sur LEMO », puis l'invité est rattaché à Florio
   const mine = await fetch(`${base}/i/${m.invite_code}`).then((r) => r.text());
-  assert.match(mine, /og:title" content="Florio t&#39;invite sur LEMO"/);
+  assert.match(mine, /og:title" content="Florio vous invite sur LEMO"/);
   assert.match(mine, new RegExp(`"code":"${m.invite_code}"`));
   const G = '33677770000';
   await say(G, `Hey LEMO, c'est Marc ! (invitation ${m.invite_code})`);
@@ -450,7 +457,7 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
 
   // STOP : plus de contact, réponses effacées, plus de bouton « Écrire »
   await say(T, 'STOP');
-  assert.match(await lastOut(T), /^C'est noté : tu ne recevras plus de messages de LEMO/);
+  assert.match(await lastOut(T), /^C'est noté : vous ne recevrez plus de messages de LEMO/);
   const stopped = await one('select * from members where phone_hash=$1', [phoneHash(T)]);
   assert.ok(stopped.opted_out_at);
   assert.equal(stopped.phone, null);
@@ -468,7 +475,7 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   assert.match(crm, /href="\/settings">.*Réglages<\/a>/s);
   assert.match(crm, /href="\/logout"/);
   assert.match(crm, /data-phone="33688881111"/, 'Florio est à recontacter, avec son message prêt');
-  assert.match(crm, /Salut Florio, c’est Florio, fondateur de LEMO/);
+  assert.match(crm, /Bonjour Florio, c’est Florio, fondateur de LEMO/);
   // Invitations : 1 invité arrivé sur 5, on en ajoute 5
   const florioId = (await one('select id from members where phone_hash=$1', [phoneHash(P)])).id;
   assert.match(crm, /<strong>1<\/strong> invité arrivé · <strong>4<\/strong> restantes sur 5/);
@@ -548,7 +555,7 @@ test('synthèse : trois lignes seulement, et transposition en entreprise pour un
     survey_score: 8, survey_comment: 'Chambre propre.', survey_lost: 'Le coup de froid aurait disparu.', quote: null,
   };
   const privateMoment = synthesisMessage({ ...base, business_context: 'à un hôtel ou un spa' });
-  assert.match(privateMoment, /^_Ton moment est personnel\. Transposons-le à un hôtel ou un spa, là où une entreprise vend l'expérience\._\n\n\*Vu par LEMO, à chaud\*/);
+  assert.match(privateMoment, /^_Votre moment est personnel\. Transposons-le à un hôtel ou un spa, là où une entreprise vend l'expérience\._\n\n\*Vu par LEMO, à chaud\*/);
   assert.doesNotMatch(privateMoment, /Détail/);
   assert.doesNotMatch(synthesisMessage({ ...base, business_context: null }), /Transposons/);
 });
@@ -567,36 +574,36 @@ test('test A/B : variante B, de « Créer ma campagne » au retour reçu par le 
   }
   let lm = await one('select * from members where phone_hash=$1', [phoneHash(L)]);
   assert.equal(lm.variant, 'B');
-  assert.match(await lastOut(L), /^Merci Mehdi\. Tes 5 invitations sont débloquées\.\n\nUtilise-les pour lancer ta propre campagne/);
+  assert.match(await lastOut(L), /^Merci Mehdi\. Vos 5 invitations sont débloquées\.\n\nUtilisez-les pour lancer votre propre campagne/);
 
   // Clic sur le bouton « Créer ma campagne », puis le sujet
   await say(L, 'Créer ma campagne', { buttonId: 'campaign_start' });
-  assert.match(await lastOut(L), /Sur quel moment veux-tu le ressenti de tes 5 personnes/);
+  assert.match(await lastOut(L), /Sur quel moment voulez-vous le ressenti de vos 5 personnes/);
   await say(L, "L'accueil de mes clients au restaurant ce midi");
   const ready = await lastOut(L);
-  assert.match(ready, /^\*Ta campagne est prête\*\n\*Sujet :\* .+\n\*La question :\* « .+ »/);
+  assert.match(ready, /^\*Votre campagne est prête\*\n\*Sujet :\* .+\n\*La question :\* « .+ »/);
   const c = await one('select * from campaigns where member_id=$1', [lm.id]);
   assert.match(ready, new RegExp(`\\[Envoyer la campagne\\] .*/go/c/${c.code}$`));
-  assert.match(c.forward_message, new RegExp(`^Salut, c'est Mehdi\\. J'aimerais ton ressenti, à chaud.*sans ton numéro\\. Pour répondre : .*/c/${c.code}$`));
+  assert.match(c.forward_message, new RegExp(`^Bonjour, c'est Mehdi\\. J'aimerais votre ressenti, à chaud.*sans votre numéro\\. Pour répondre : .*/c/${c.code}$`));
 
   // Le dirigeant transfère (clic suivi), le participant ouvre le lien puis WhatsApp
   const BROWSER = { 'user-agent': 'Mozilla/5.0 (iPhone) Safari' };
   const fwd = await fetch(`${base}/go/c/${c.code}`, { redirect: 'manual', headers: BROWSER });
   assert.equal(decodeURIComponent(fwd.headers.get('location').replace('https://wa.me/?text=', '')), c.forward_message);
   const landing = await fetch(`${base}/c/${c.code}`, { headers: BROWSER }).then((r) => r.text());
-  assert.match(landing, /og:title" content="Mehdi te demande ton avis"/);
+  assert.match(landing, /og:title" content="Mehdi vous demande votre avis"/);
   assert.match(landing, new RegExp(`Hey%20LEMO%2C%20je%20r%C3%A9ponds%20%C3%A0%20Mehdi%20\\(campagne%20${c.code}\\)`));
 
   // Le participant répond : présentation + question, relance, merci ; le dirigeant reçoit le retour
   await say(P1, `Hey LEMO, je réponds à Mehdi (campagne ${c.code})`);
   const p = await outsOf(P1);
-  assert.match(p[0], /^Bonjour, je suis LEMO\. Mehdi aimerait ton ressenti, à chaud\. Ta réponse lui sera transmise, sans ton numéro\./);
+  assert.match(p[0], /^Bonjour, je suis LEMO\. Mehdi aimerait votre ressenti, à chaud\. Votre réponse lui sera transmise, sans votre numéro\./);
   assert.equal(p[1], c.question);
   assert.equal((await one('select state from members where phone_hash=$1', [phoneHash(P1)])), null, 'un participant n’est pas inscrit comme early adopter');
   await say(P1, "On a attendu vingt minutes avant qu'on nous installe, personne ne nous a prévenus.");
   assert.match(await lastOut(P1), /\?/);
   await say(P1, "Le serveur s'est excusé en nous offrant le café, ça a tout rattrapé.");
-  assert.match(await lastOut(P1), /^Merci, ton retour est transmis à Mehdi\. LEMO est en accès sur invitation/);
+  assert.match(await lastOut(P1), /^Merci, votre retour est transmis à Mehdi\. LEMO est en accès sur invitation/);
   const r = await one('select * from campaign_responses where phone_hash=$1', [phoneHash(P1)]);
   assert.equal(r.state, 'done');
   assert.equal(r.phone, null, 'numéro du participant effacé');
@@ -607,17 +614,17 @@ test('test A/B : variante B, de « Créer ma campagne » au retour reçu par le 
   // Après la démo : message de fin fixe (sans IA), deux sorties : inviter, ou parler à un référent
   await say(L, "Ok, très bien, j'ai vu les retours. Qu'est-ce que je fais maintenant ?");
   const end = await lastOut(L);
-  assert.match(end, /^Ta démo LEMO est terminée, merci pour ces échanges\.\n\nPour aller plus loin :\n• inviter 5 personnes à vivre LEMO : .*\/go\/i\/[A-Z0-9]{6}\n• en savoir plus sur la mise en place de LEMO : contacte l'équipe LEMO avec le bouton\.$/m);
+  assert.match(end, /^Votre démo LEMO est terminée, merci pour ces échanges\.\n\nPour aller plus loin :\n• inviter 5 personnes à vivre LEMO : .*\/go\/i\/[A-Z0-9]{6}\n• en savoir plus sur la mise en place de LEMO : contactez l'équipe LEMO avec le bouton\.$/m);
   assert.match(end, /\[Contacter LEMO\] .*\/go\/r\/[A-Z0-9]{6}$/);
   const ref = await fetch(end.match(/\[Contacter LEMO\] (\S+)$/)[1].replace(/^https?:\/\/[^/]+/, base), { redirect: 'manual', headers: BROWSER });
   assert.match(decodeURIComponent(ref.headers.get('location')), new RegExp(`^https://wa\\.me/${OWNER}\\?text=Bonjour, c'est Mehdi\\. J'ai testé LEMO et j'aimerais en savoir plus sur sa mise en place\\.$`));
   await say(L, 'Créer ma campagne', { buttonId: 'campaign_start' });
-  assert.match(await lastOut(L), /^Ta démo LEMO est terminée/, 'une seule campagne par personne');
+  assert.match(await lastOut(L), /^Votre démo LEMO est terminée/, 'une seule campagne par personne');
   await say(L, "Hey LEMO, c'est Mehdi !");
-  assert.match(await lastOut(L), /^Ta démo LEMO est terminée/, 'une seule démo par personne');
+  assert.match(await lastOut(L), /^Votre démo LEMO est terminée/, 'une seule démo par personne');
   // Le participant qui réécrit : merci fixe, sans IA
   await say(P1, 'Super merci !');
-  assert.match(await lastOut(P1), /^Merci, ton retour a bien été transmis à Mehdi\./);
+  assert.match(await lastOut(P1), /^Merci, votre retour a bien été transmis à Mehdi\./);
 
   // Le CRM : test A/B et campagne dans la fiche
   const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
@@ -634,10 +641,67 @@ test('lien du fondateur : toujours « Florio t’invite », même testé sous un
   const F = OWNER; // numéro du dirigeant de l'entreprise de test
   await query(`insert into members (phone_hash, phone, first_name, invite_code, state) values ($1,$2,'Mehdi','FNDR01','experienced') on conflict (phone_hash) do update set first_name='Mehdi', invite_code='FNDR01'`, [phoneHash(F), F]);
   const page = await fetch(`${base}/i/FNDR01`).then((r) => r.text());
-  assert.match(page, /og:title" content="Florio t&#39;invite sur LEMO"/);
+  assert.match(page, /og:title" content="Florio vous invite sur LEMO"/);
 });
 
 test('le fondateur peut refaire la démo pour ses tests', async () => {
   await say(OWNER, "Hey LEMO, c'est Florio !");
-  assert.match(await lastOut(OWNER), /Peux-tu me décrire un événement marquant de ta journée/);
+  assert.match(await lastOut(OWNER), /^Pour que la démo vous parle/);
+});
+
+test('relance : compte préparé dans le CRM, démo personnalisée, campagne prête pour son public, à part du test A/B', async () => {
+  const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  const form = new URLSearchParams({ org: 'UTMB', first_name: 'David', role: 'Direction expérience', phone: '33600112233', audience: 'les bénévoles et les professionnels du territoire', context: 'Veut voir le ressenti terrain pendant la course.' });
+  const created = await fetch(`${base}/relances`, { method: 'POST', redirect: 'manual', headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form });
+  assert.equal(created.status, 303);
+  const r = await one(`select * from relances where org='UTMB'`);
+  assert.match(r.code, /^[A-Z0-9]{6}$/);
+  assert.ok(r.moment_question && r.campaign_question, 'questions rédigées par LEMO si laissées vides');
+
+  const list = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
+  assert.match(list, /<h1>Relances<\/h1>/);
+  assert.match(list, /UTMB/);
+  assert.match(list, /Pas encore envoyé/);
+  assert.match(list, new RegExp(`wa\\.me/33600112233\\?text=Bonjour%20David`), 'envoi du lien depuis le WhatsApp du fondateur');
+
+  // La page du lien : on connaît déjà son prénom
+  const BROWSER = { 'user-agent': 'Mozilla/5.0 (iPhone) Safari' };
+  const page = await fetch(`${base}/r/${r.code}`, { headers: BROWSER }).then((x) => x.text());
+  assert.match(page, /og:title" content="David, Florio vous a préparé une démo LEMO"/);
+  assert.match(page, /Bonjour David,<br>Florio vous a préparé<br>une démo LEMO\./);
+  assert.match(page, new RegExp(`"relance":\\{"code":"${r.code}","name":"David"\\}`));
+  assert.ok((await one('select opened_at from relances where id=$1', [r.id])).opened_at);
+
+  // WhatsApp : accueil personnalisé, sa question, la relance, la synthèse, puis la campagne prête
+  const D = '33600112233';
+  await say(D, `Hey LEMO, c'est David ! (relance ${r.code})`);
+  const outsOf = async (phone) => (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)])).map((x) => x.body);
+  let outs = await outsOf(D);
+  assert.match(outs[0], /^Bonjour David\. Je suis LEMO.*Florio vous a préparé cette démo pour UTMB\./);
+  assert.equal(outs[2], r.moment_question);
+  await say(D, "Hier soir, briefing des bénévoles au ravitaillement : beaucoup de stress au départ, puis une vraie fierté quand tout a fonctionné.");
+  await say(D, "Quand une bénévole a pris la parole pour remercier l'équipe, ça a changé l'ambiance.");
+  const m = await one('select * from members where phone_hash=$1', [phoneHash(D)]);
+  assert.equal(m.track, 'relance');
+  assert.equal(m.variant, null, 'pas de test A/B pour une relance');
+  outs = await outsOf(D);
+  const last = outs[outs.length - 1];
+  assert.match(last, /^\*À vous de le faire vivre\*\nNous avons préparé une campagne pour UTMB\.\n\*Pour :\* les bénévoles et les professionnels du territoire\n/);
+  assert.match(last, /Nous avons préparé une campagne pour UTMB\./);
+  assert.match(last, new RegExp(`La question :\\* « ${r.campaign_question.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} »`));
+  assert.match(last, /\[Envoyer la campagne\] .*\/go\/c\/[A-Z0-9]{6}$/);
+
+  // Hors Early adopters et hors test A/B ; suivi dans Relances
+  const crm = await fetch(`${base}/early-adopters?f=all`, { headers: { cookie } }).then((x) => x.text());
+  assert.doesNotMatch(crm, /data-phone="33600112233"/);
+  const after = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
+  assert.match(after, /Démo terminée/);
+  assert.equal((await one(`select count(*)::int as n from ab_events where member_id=$1 and variant='R' and kind='campaign_created'`, [m.id])).n, 1);
+
+  // Fin de démo : pas d'invitations en cascade, seulement « Contacter LEMO »
+  await say(D, 'Merci, et maintenant ?');
+  const end = await lastOut(D);
+  assert.match(end, /^Votre démo LEMO est terminée/);
+  assert.doesNotMatch(end, /inviter 5 personnes/);
+  assert.match(end, /\[Contacter LEMO\]/);
 });
