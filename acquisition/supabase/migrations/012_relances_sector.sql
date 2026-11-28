@@ -26,4 +26,4 @@ alter table members add column if not exists track text not null default 'prospe
 alter table members add column if not exists relance_id uuid references relances(id) on delete set null;
 alter table members add column if not exists sector text check (sector in ('client','collaborateurs','direction','autre'));
 alter table members drop constraint if exists members_state_check;
-alter table members add constraint members_state_check check (state in ('awaiting_sector','awaiting_experience','awaiting_blindspot','awaiting_projection','experienced','awaiting_campaign_topic'));
+alter table members add constraint members_state_check check (state in ('awaiting_sector','awaiting_experience','awaiting_blindspot','awaiting_projection','experienced','awaiting_campaign_topic','in_scenario','awaiting_demo_feedback'));

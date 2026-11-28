@@ -3,7 +3,7 @@
 --   B = « Créer ma campagne » (le dirigeant choisit un sujet, LEMO rédige la question, 5 personnes répondent à chaud)
 alter table members add column if not exists variant text check (variant in ('A','B'));
 alter table members drop constraint if exists members_state_check;
-alter table members add constraint members_state_check check (state in ('awaiting_sector','awaiting_experience','awaiting_blindspot','awaiting_projection','experienced','awaiting_campaign_topic'));
+alter table members add constraint members_state_check check (state in ('awaiting_sector','awaiting_experience','awaiting_blindspot','awaiting_projection','experienced','awaiting_campaign_topic','in_scenario','awaiting_demo_feedback'));
 
 -- Mini-campagne créée par un early adopter (variante B).
 create table if not exists campaigns (

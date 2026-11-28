@@ -97,7 +97,7 @@ export async function receiveSector(msg, member) {
 
 // Membre au milieu du parcours (événement marquant ou relance) ?
 export async function inProgress(phone) {
-  return one(`select * from members where phone_hash=$1 and opted_out_at is null and state in ('awaiting_sector','awaiting_experience','awaiting_blindspot','awaiting_campaign_topic')`, [phoneHash(phone)]);
+  return one(`select * from members where phone_hash=$1 and opted_out_at is null and state in ('awaiting_sector','awaiting_experience','awaiting_blindspot','awaiting_campaign_topic','in_scenario','awaiting_demo_feedback')`, [phoneHash(phone)]);
 }
 
 export async function memberByPhone(phone) {

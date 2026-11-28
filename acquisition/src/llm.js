@@ -66,6 +66,7 @@ function purposeOf(schema) {
   const names = new Map([
     [BlindSpotQuestion, 'Relance angle mort'], [ExperienceReport, 'Analyse de la démo'], [CampaignDraft, 'Rédaction de campagne'],
     [CampaignResponse, 'Analyse d’un retour participant'], [RelanceDraft, 'Fiche de relance'],
+    [ScenarioDraft, 'Scénario sur mesure'], [ScenarioReport, 'Analyse d’un scénario'],
   ]);
   return names.get(schema) || 'Autre';
 }
@@ -512,5 +513,87 @@ Tout au vouvoiement. Concret, sans jargon, sans emoji, sans tiret long (—) ni 
 La douleur du prospect (si fournie) est le cœur de la démo : la question d'ouverture et la campagne doivent la mettre en scène, et campaign_pitch dit en clair comment la campagne y répond. Sans douleur : campaign_pitch = null.
 ${GROUNDING}`,
     `<organisation>${org}</organisation>\n<prenom>${firstName}</prenom>\n<role>${role || ''}</role>\n<public_de_la_campagne>${audience}</public_de_la_campagne>\n<douleur>${pain || ''}</douleur>\n<contexte>${context || ''}</contexte>`,
+  );
+}
+
+// ================= Relance « scénario sur mesure » =================
+// Le prospect vit l'expérience de SON public (ex : invité VIP en loge), guidé par l'assistant de la marque.
+// Dans la démo, le temps est accéléré : chaque étape arrive dès la réponse précédente, avec son moment en italique.
+const ScenarioStep = z.object({
+  when: z.string().describe('Le moment de l’expérience, en quelques mots, affiché en italique. Ex : « 15 minutes avant le début », « À 20 minutes de la fin », « Le lendemain matin ». Vide pour un message hors chronologie.'),
+  kind: z.enum(['message', 'question']).describe('« message » : envoyé sans attendre de réponse (accueil, cadre, dernières infos). « question » : LEMO attend la réponse avant de continuer.'),
+  text: z.string().describe('Le texte WhatsApp exact, vouvoiement, 70 mots maximum, sans emoji, sans tiret long ni moyen. *gras* WhatsApp autorisé avec parcimonie.'),
+});
+export const ScenarioDraft = z.object({
+  persona: z.string().describe('Le nom de l’assistant qui parle, avec article. Ex : « l’assistant de la Plenitude Arena ».'),
+  steps: z.array(ScenarioStep).describe('4 à 8 étapes, dans l’ordre. 2 ou 3 questions au total. La dernière étape est une question.'),
+  questions: z.array(z.string()).describe('0 à 4 questions courtes au fondateur : les faits qui manquent pour rendre le scénario juste (horaires, nom du partenaire, services proposés…). Vide si rien ne manque.'),
+  note: z.string().describe('Une phrase au fondateur : ce que tu as fait ou changé.'),
+});
+
+export async function scenarioDraft({ org, firstName, role, audience, pain, brief, persona, steps = [], instruction = '' }) {
+  if (llmMode() === 'simulated') {
+    const p = persona || `l’assistant de ${org}`;
+    return {
+      persona: p,
+      steps: [
+        { when: '', kind: 'message', text: `Bonjour ${firstName}, je suis ${p}. Vous êtes dans la boucle WhatsApp de la soirée : en ouvrant ce lien, vous avez accepté de la vivre à fond et de partager votre ressenti, pendant et après.` },
+        { when: '', kind: 'message', text: `_Pour la démo, imaginez que vous êtes ${audience.replace(/^(les|des|vos) /, 'un de ')}. Le temps est accéléré : chaque étape arrive dès votre réponse._` },
+        { when: 'Quelques minutes avant le début', kind: 'message', text: 'Les dernières infos de la soirée : installez-vous, le spectacle commence bientôt. Je reste ici si vous avez besoin de quoi que ce soit.' },
+        { when: 'À 20 minutes de la fin', kind: 'question', text: 'Comment se passe votre soirée jusqu’ici ? Un moment, un détail, en bien ou en moins bien.' },
+        { when: 'Le lendemain matin', kind: 'question', text: 'Avec un peu de recul, que retenez-vous de cette soirée, et qu’est-ce qui aurait pu la rendre parfaite ?' },
+      ],
+      questions: brief ? [] : ['Quel événement voulez-vous simuler, et qui envoie le lien à l’invité ?'],
+      note: instruction ? `Consigne appliquée : ${instruction}` : 'Première version proposée.',
+    };
+  }
+  return structured(
+    ScenarioDraft,
+    `Tu es LEMO, moteur d'analyse émotionnelle en temps réel par WhatsApp. Tu aides le fondateur de LEMO à écrire un scénario de démo sur mesure pour un prospect.
+Principe : le prospect (${firstName}${role ? `, ${role}` : ''}, chez ${org}) vit lui-même, sur WhatsApp, l'expérience qu'aurait SON public (${audience}), guidé par l'assistant de la marque (la « mascotte » de ${org}), et non par LEMO.
+Structure attendue, à adapter à l'expérience :
+1. Accueil par l'assistant : la personne est dans la boucle WhatsApp (grâce à celui qui lui a transmis le lien, si le brief le dit) ; en cliquant, elle a accepté de vivre l'expérience à fond et de partager son ressenti pendant et après.
+2. Le cadre de la démo, en italique (_texte_) : « imaginez que vous êtes… », et le temps est accéléré.
+3. Juste avant l'expérience : les dernières infos utiles (message).
+4. Pendant, vers la fin : une question ouverte, à chaud.
+5. Le lendemain (dans les 24 h) : une question avec un peu de recul.
+Les questions sont ouvertes, concrètes, sans note ni oui/non, et font raconter un moment précis.
+N'invente AUCUN fait précis sur ${org} (horaires, lieux, noms, services, prix) : utilise seulement le brief. Sans information, reste général et ajoute la question correspondante dans « questions ».
+Le scénario doit rendre visible l'enjeu du prospect, sans jamais le nommer comme une douleur.
+Si un scénario existe et qu'une consigne est donnée, modifie-le selon la consigne et garde le reste.
+Tout au vouvoiement, sans emoji, sans tiret long (—) ni moyen (–). Français simple.
+${GROUNDING}`,
+    `<organisation>${org}</organisation>\n<prenom>${firstName}</prenom>\n<role>${role || ''}</role>\n<public>${audience}</public>\n<enjeu>${pain || ''}</enjeu>\n<brief>${brief || ''}</brief>\n<assistant>${persona || ''}</assistant>\n<scenario_actuel>${JSON.stringify(steps)}</scenario_actuel>\n<consigne>${instruction || ''}</consigne>`,
+    'medium',
+  );
+}
+
+export const ScenarioReport = z.object({
+  lemo_lines: z.array(Line).describe('Exactement 3 lignes, dans cet ordre : Ressenti (le début et la fin), Bascule, Angle mort (ce que la marque n’aurait jamais su sans ce canal).'),
+  quote: z.string().nullable().describe('Extrait COPIÉ MOT POUR MOT d’une réponse, 15 mots maximum. null si rien de parlant.'),
+  account_link: z.string().describe('2 phrases, 45 mots maximum, vouvoiement : ce que la marque aurait pu faire avec ces retours, pendant la soirée et le lendemain, en lien avec son enjeu. Concret, jamais « votre douleur ».'),
+});
+
+export async function scenarioReport({ org, audience, pain, answers }) {
+  if (llmMode() === 'simulated') {
+    return {
+      lemo_lines: [
+        { label: 'Ressenti', text: 'Un bon début de soirée, une fin plus mitigée.' },
+        { label: 'Bascule', text: 'Le moment raconté pendant la soirée a tout fait basculer.' },
+        { label: 'Angle mort', text: 'Ce ressenti serait resté invisible sans ce canal direct.' },
+      ],
+      quote: null,
+      account_link: `Avec ces retours, ${org} aurait pu réagir pendant la soirée et recontacter cet invité le lendemain. C'est ce que LEMO rend possible pour ${audience}.`,
+    };
+  }
+  return structured(
+    ScenarioReport,
+    `Tu es LEMO, moteur d'analyse émotionnelle en temps réel. Une personne vient de vivre, en démo, l'expérience d'un membre du public de ${org} (${audience}) et a répondu aux questions de l'assistant de la marque.
+Écris ce que ${org} aurait capté. Vouvoie la personne. Phrases complètes, concrètes, professionnelles. Tout vient UNIQUEMENT des réponses.
+${pain ? `Enjeu de ${org}, connu du fondateur (ne le recopie pas) : ${pain}` : ''}
+Sans emoji, sans gras, sans tiret long (—) ni moyen (–).
+${GROUNDING}`,
+    answers.map((a, i) => `<etape n="${i + 1}" moment="${a.when || ''}">\n<question>${a.question}</question>\n<reponse>${a.answer}</reponse>\n</etape>`).join('\n'),
+    'medium',
   );
 }

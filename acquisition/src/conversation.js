@@ -160,6 +160,8 @@ async function route(msg) {
       if (newMember.state === 'awaiting_sector') return onboarding.receiveSector(msg, newMember);
       if (newMember.state === 'awaiting_campaign_topic') return campaigns.receiveTopic(msg, newMember);
       if (newMember.state === 'awaiting_blindspot') return onboarding.receiveBlindspot(msg, newMember);
+      if (newMember.state === 'in_scenario') return relances.receiveScenarioAnswer(msg, newMember);
+      if (newMember.state === 'awaiting_demo_feedback') return relances.receiveDemoFeedback(msg, newMember);
       return onboarding.receiveExperience(msg, newMember);
     }
     // Variante B : « Créer ma campagne »

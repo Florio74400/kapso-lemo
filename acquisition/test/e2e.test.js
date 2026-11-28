@@ -719,6 +719,53 @@ test('relance : compte préparé dans le CRM, démo personnalisée, campagne pr�
   assert.match(end, /\[Contacter LEMO\]/);
 });
 
+test('relance en scénario sur mesure : réglé dans le CRM avec l’IA, vécu comme un invité VIP, puis son avis', async () => {
+  const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  const post = (path, body) => fetch(`${base}${path}`, { method: 'POST', redirect: 'manual', headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
+  await post('/relances', { org: 'Plenitude Arena', first_name: 'Théo', audience: 'les invités VIP en loge', pain: 'Personne n’a les coordonnées des invités des marques en loge.' });
+  const r = await one(`select * from relances where org='Plenitude Arena'`);
+
+  // L'IA propose le scénario, il reste en brouillon tant qu'il n'est pas validé
+  let page = await post(`/relances/${r.id}/scenario`, { action: 'ai', mode: 'scenario', persona: '', scenario_brief: 'La marque partenaire transmet le lien WhatsApp à ses invités.', steps_json: '[]', instruction: '' }).then((x) => x.text());
+  assert.match(page, /Scénario · Plenitude Arena/);
+  assert.match(page, /Brouillon/);
+  let s = await one('select * from relances where id=$1', [r.id]);
+  assert.equal(s.mode, 'scenario');
+  assert.ok(s.scenario.length >= 3 && s.scenario.some((x) => x.kind === 'question'));
+  assert.equal(s.scenario_ready, false);
+  page = await post(`/relances/${r.id}/scenario`, { action: 'ready', mode: 'scenario', persona: s.persona, scenario_brief: s.scenario_brief, steps_json: JSON.stringify(s.scenario) }).then((x) => x.text());
+  assert.match(page, /En route/);
+  s = await one('select * from relances where id=$1', [r.id]);
+  assert.equal(s.scenario_ready, true);
+
+  // WhatsApp : l'assistant de la marque accueille, puis questions à chaud et le lendemain
+  const T = '33600445566';
+  const outsOf = async (phone) => (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)])).map((x) => x.body);
+  await say(T, `Hey LEMO, c'est Théo ! (relance ${r.code})`);
+  let outs = await outsOf(T);
+  assert.match(outs[0], /^Bonjour Théo, je suis l’assistant de Plenitude Arena\./);
+  const questions = s.scenario.filter((x) => x.kind === 'question');
+  assert.ok(outs[outs.length - 1].endsWith(questions[0].text), 'attend la réponse à la première question');
+  assert.match(outs.join('\n'), /_Quelques minutes avant le début_/);
+  await say(T, 'Super soirée, mais vingt minutes d’attente au bar de la loge, personne pour nous servir.');
+  outs = await outsOf(T);
+  assert.ok(outs[outs.length - 1].endsWith(questions[1].text));
+  await say(T, 'Je retiens le concert, mais le bar a gâché un peu la fin.');
+  outs = await outsOf(T);
+  assert.match(outs[outs.length - 2], /^\*Ce que Plenitude Arena aurait capté\*\n\*Ressenti :\*/);
+  assert.match(outs[outs.length - 1], /^\*Et vous, Théo \?\*/);
+  await say(T, 'Très parlant, je vois bien le cas des invités des marques.');
+  const end = await lastOut(T);
+  assert.match(end, /Votre démo LEMO est terminée/);
+  assert.match(end, /\[Contacter LEMO\]/);
+  const m = await one('select * from members where phone_hash=$1', [phoneHash(T)]);
+  assert.equal(m.state, 'experienced');
+  assert.equal(m.scenario_answers.length, 2);
+  const list = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
+  assert.match(list, /Scénario en route/);
+  assert.match(list, /Son avis sur la démo<\/h3><p class="quote">Très parlant/);
+});
+
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {
   const { costMicroUsd } = await import('../src/llm.js');
   // Opus 5.5 : 4 $ / M jetons lus, 20 $ / M écrits -> 1 000 lus + 500 écrits = 0,014 $

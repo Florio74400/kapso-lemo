@@ -553,7 +553,7 @@ export function relancesView({ company, relances, todo, base, invite }) {
     return `<article class="person" data-id="${esc(r.id)}">
   <div class="row">
     <div class="id"><div class="avatar">${esc(initials(r.org))}</div><div><div class="name">${esc(r.org)}</div>
-      <div class="meta">${esc(r.first_name)}${r.role ? ` · ${esc(r.role)}` : ''}</div></div></div>
+      <div class="meta">${esc(r.first_name)}${r.role ? ` · ${esc(r.role)}` : ''}${r.mode === 'scenario' ? ` · Scénario ${r.scenario_ready ? 'en route' : 'en brouillon'}` : ''}</div></div></div>
     <div class="moment"><div class="clip">Public : ${esc(r.audience)}</div><div class="blind clip">Campagne : ${esc(r.campaign_title)}</div></div>
     <div class="state"><span class="pill"><span class="dot ${dot}"></span>${esc(label)}</span></div>
     <div class="actions">
@@ -567,11 +567,12 @@ export function relancesView({ company, relances, todo, base, invite }) {
       <h3>Sa démo commence par</h3><p class="quote">${esc(r.moment_question)}</p>
       <h3>Puis la campagne pour ${esc(r.audience)}</h3><p class="quote">${esc(r.campaign_question)}</p>${r.campaign_pitch ? `<p>${esc(r.campaign_pitch)}</p>` : ''}
       ${r.report?.lemo_lines ? `<h3>Vu par LEMO</h3><p>${r.report.lemo_lines.slice(0, 3).map((l) => `<strong>${esc(l.label)} :</strong> ${esc(l.text)}`).join('<br>')}</p>` : ''}
+      ${r.report?.feedback ? `<h3>Son avis sur la démo</h3><p class="quote">${esc(r.report.feedback)}</p>` : ''}
       <h3>Suivi</h3><p>${r.participants} participant${r.participants > 1 ? 's' : ''} · ${r.answers} retour${r.answers > 1 ? 's' : ''} complet${r.answers > 1 ? 's' : ''}</p>
     </div>
     <div>
       <h3>Le lien</h3><p><code>${esc(link)}</code></p>
-      <div class="send"><a class="chip" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu de la page</a><button class="chip" type="button" data-copy="${esc(link)}">Copier le lien</button><a class="chip" href="/relances/${esc(r.id)}">Modifier</a></div>
+      <div class="send"><a class="chip" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu de la page</a><button class="chip" type="button" data-copy="${esc(link)}">Copier le lien</button><a class="chip" href="/relances/${esc(r.id)}">Modifier</a><a class="chip" href="/relances/${esc(r.id)}/scenario">Scénario</a></div>
       ${r.phone ? '' : '<p class="note">Ajoutez son numéro pour l’envoyer depuis votre WhatsApp en une touche.</p>'}
       <h3>Message d’envoi prêt</h3><p class="quote">${esc(invite(r))}</p>
     </div>
@@ -644,4 +645,96 @@ export function costsView({ company, todo, c }) {
   </section>
   <p class="note" style="margin-top:14px">Suivi de l’IA depuis le ${c.allTime.since ? new Date(c.allTime.since).toLocaleDateString('fr-FR') : 'prochain appel'} (${usd(c.allTime.usd)} au total) : les appels plus anciens ne sont pas comptés ici. L’hébergement Railway et l’abonnement Kapso ne sont pas inclus.</p>`;
   return shell({ company, active: 'costs', todo, title: 'Coûts', body });
+}
+
+// ---------- Relance : scénario sur mesure (le prospect vit l'expérience de son public) ----------
+const waFmt = (t) => esc(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_/g, '$1<i>$2</i>').replace(/\n/g, '<br>');
+const SCN_CSS = `
+.scn{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;margin-top:24px;align-items:start}
+.scn textarea,.scn select,.scn input{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;background:#fff}
+.scn .field{margin-top:14px}.scn h2{font-size:16px;font-weight:500}
+.step{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:#fff}
+.step .top{display:grid;grid-template-columns:28px 1fr 150px auto;gap:8px;align-items:center}
+.step .n{width:24px;height:24px;border-radius:50%;background:#F1F2F6;display:grid;place-items:center;font-size:12px;font-weight:600}
+.step.q .n{background:#1A1A1A;color:#fff}
+.step textarea{margin-top:8px;min-height:70px}
+.step .tools{display:flex;gap:4px}.step .tools button{border:1px solid var(--line);background:#fff;border-radius:8px;width:30px;height:30px;cursor:pointer}
+.mode{display:flex;gap:8px;flex-wrap:wrap}.mode label{border:1px solid var(--line);border-radius:99px;padding:7px 14px;font-size:14px;cursor:pointer}
+.mode input{width:auto;margin-right:6px}
+.ask{background:#FFF7F3;border:1px solid #F6C9B8;border-radius:12px;padding:12px 14px;margin-top:14px;font-size:14px}
+.ask li{margin:4px 0 0 18px}
+.ok{background:#F2FBF5;border:1px solid #BFE6CB;border-radius:12px;padding:10px 14px;margin-top:14px;font-size:14px}
+.badge{display:inline-block;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600;background:#F1F2F6}
+.badge.on{background:#1A1A1A;color:#fff}
+.scn-bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.wa-ph{position:sticky;top:16px;border-radius:28px;border:8px solid #1A1A1A;background:#EFE7DE;overflow:hidden}
+.wa-ph .hd{background:#075E54;color:#fff;padding:10px 12px;font-size:13px;font-weight:600}
+.wa-ph .bd{padding:10px;max-height:620px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.wa-ph .b{background:#fff;border-radius:8px;padding:7px 9px;font-size:12.5px;line-height:1.4;max-width:88%;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.wa-ph .b.me{align-self:flex-end;background:#DCF8C6;color:#555;font-style:italic}
+.wa-ph .sys{align-self:center;background:#FFF5C4;border-radius:6px;font-size:11px;padding:4px 8px;color:#555}
+@media (max-width:900px){.scn{grid-template-columns:1fr}.wa-ph{position:static}.step .top{grid-template-columns:28px 1fr}.step .top select,.step .tools{grid-column:2}}`;
+
+export function scenarioView({ company, r, note = '', error = '', todo }) {
+  const steps = Array.isArray(r.scenario) ? r.scenario : [];
+  const asks = Array.isArray(r.scenario_questions) ? r.scenario_questions : [];
+  const stepHtml = (s, i) => `<div class="step${s.kind === 'question' ? ' q' : ''}" data-step>
+    <div class="top"><span class="n">${i + 1}</span>
+      <input data-when value="${esc(s.when)}" placeholder="Moment (ex : À 20 minutes de la fin)">
+      <select data-kind><option value="message"${s.kind !== 'question' ? ' selected' : ''}>Message</option><option value="question"${s.kind === 'question' ? ' selected' : ''}>Question (attend la réponse)</option></select>
+      <div class="tools"><button type="button" data-up title="Monter">↑</button><button type="button" data-down title="Descendre">↓</button><button type="button" data-del title="Supprimer">✕</button></div></div>
+    <textarea data-text placeholder="Texte du message WhatsApp">${esc(s.text)}</textarea></div>`;
+  const preview = steps.length
+    ? steps.map((s) => `${s.when ? `<div class="sys">${esc(s.when)}</div>` : ''}<div class="b">${waFmt(s.text)}</div>${s.kind === 'question' ? '<div class="b me">Réponse de ' + esc(r.first_name) + '…</div>' : ''}`).join('')
+      + `<div class="sys">Fin du scénario</div><div class="b"><b>Ce que ${esc(r.org)} aurait capté</b><br>Ressenti, bascule, angle mort, et ce que la marque aurait pu en faire.</div>`
+      + `<div class="b"><b>Et vous, ${esc(r.first_name)} ?</b><br>Son avis sur la démo, puis le bouton « Contacter LEMO ».</div>`
+    : '<div class="sys">Aucune étape pour l’instant</div>';
+  const body = `<style>${SCN_CSS}</style>
+  <div class="head"><div><h1>Scénario · ${esc(r.org)}</h1>
+    <p class="sub">${esc(r.first_name)} vit l’expérience de son public, guidé par l’assistant de la marque. Dans la démo, le temps est accéléré : chaque étape arrive dès sa réponse.</p></div>
+    <div><span class="badge${r.scenario_ready && r.mode === 'scenario' ? ' on' : ''}">${r.mode !== 'scenario' ? 'Démo classique active' : r.scenario_ready ? 'En route' : 'Brouillon'}</span></div></div>
+  ${error ? `<p class="ask" style="color:var(--red-ink)">${esc(error)}</p>` : ''}
+  ${note ? `<p class="ok">${esc(note)}</p>` : ''}
+  <div class="scn">
+  <form class="card" method="post" action="/relances/${esc(r.id)}/scenario" id="scn">
+    <input type="hidden" name="steps_json" id="steps_json"><input type="hidden" name="action" id="action" value="save">
+    <div class="mode">
+      <label><input type="radio" name="mode" value="classic"${r.mode !== 'scenario' ? ' checked' : ''}>Démo classique</label>
+      <label><input type="radio" name="mode" value="scenario"${r.mode === 'scenario' ? ' checked' : ''}>Scénario sur mesure</label>
+    </div>
+    <div class="field"><label>Sa douleur</label><p class="${r.pain ? '' : 'note'}" style="font-size:14px">${r.pain ? esc(r.pain) : 'Pas encore renseignée.'} <a href="/relances/${esc(r.id)}">Modifier</a></p></div>
+    <div class="field"><label for="persona">Qui parle</label><input id="persona" name="persona" value="${esc(r.persona || '')}" placeholder="l’assistant de la Plenitude Arena"></div>
+    <div class="field"><label for="scenario_brief">Ce que l’IA doit savoir de l’expérience</label>
+      <textarea id="scenario_brief" name="scenario_brief" rows="5" placeholder="Ex : Théo est un invité VIP en loge. C’est la marque partenaire qui lui a transmis le lien WhatsApp pour recevoir les dernières infos de la soirée. Quelques minutes avant le début : les dernières infos. À 20 minutes de la fin : comment se passe la soirée. Le lendemain : ce qu’il en retient.">${esc(r.scenario_brief || '')}</textarea>
+      <p class="help">Faits, déroulé, ton. L’IA n’invente aucun fait précis : ce qui manque, elle vous le demande.</p></div>
+    ${asks.length ? `<div class="ask"><b>L’IA vous demande</b><ul>${asks.map((q) => `<li>${esc(q)}</li>`).join('')}</ul><p class="note">Répondez dans le champ ci-dessus, puis redemandez à l’IA.</p></div>` : ''}
+    <h2 style="margin-top:22px">Les étapes</h2>
+    <div id="steps">${steps.map(stepHtml).join('')}</div>
+    <button class="ghost" type="button" id="add" style="margin-top:10px">${icon('plus', 16)} Ajouter une étape</button>
+    <div class="field"><label for="instruction">Demander à l’IA</label>
+      <textarea id="instruction" name="instruction" rows="2" placeholder="${steps.length ? 'Ex : plus court ; ajoute une étape à la mi-temps ; question du lendemain plus concrète…' : 'Facultatif : une consigne pour la première version.'}"></textarea></div>
+    <div class="scn-bar">
+      <button class="wa" type="submit" data-action="ai">${steps.length ? 'Demander à l’IA' : 'Proposer un scénario'}</button>
+      <button class="ghost" type="submit" data-action="save">Enregistrer</button>
+      ${r.scenario_ready ? '<button class="ghost" type="submit" data-action="draft">Repasser en brouillon</button>' : '<button class="ghost" type="submit" data-action="ready">Valider : c’est en route</button>'}
+      <a class="ghost" href="/relances">Retour</a>
+    </div>
+    <p class="note">Validé et en mode « Scénario sur mesure », le lien /r/${esc(r.code)} lance ce scénario. Sinon, c’est la démo classique.</p>
+  </form>
+  <aside class="wa-ph"><div class="hd">${esc(r.persona || 'Assistant')} · aperçu</div><div class="bd">${preview}</div></aside>
+  </div>`;
+  const script = `(function(){
+  var box=document.getElementById('steps'),form=document.getElementById('scn');
+  var tpl=${JSON.stringify(stepHtml({ when: '', kind: 'message', text: '' }, 0)).replace(/</g, '\\u003c')};
+  function renum(){box.querySelectorAll('[data-step]').forEach(function(s,i){s.querySelector('.n').textContent=i+1;s.classList.toggle('q',s.querySelector('[data-kind]').value==='question')})}
+  box.addEventListener('click',function(e){var s=e.target.closest('[data-step]');if(!s)return;
+    if(e.target.hasAttribute('data-del'))s.remove();
+    if(e.target.hasAttribute('data-up')&&s.previousElementSibling)box.insertBefore(s,s.previousElementSibling);
+    if(e.target.hasAttribute('data-down')&&s.nextElementSibling)box.insertBefore(s.nextElementSibling,s);renum()});
+  box.addEventListener('change',renum);
+  document.getElementById('add').addEventListener('click',function(){var d=document.createElement('div');d.innerHTML=tpl;box.appendChild(d.firstChild);renum()});
+  form.querySelectorAll('[data-action]').forEach(function(b){b.addEventListener('click',function(){document.getElementById('action').value=b.getAttribute('data-action');if(b.getAttribute('data-action')==='ai'){b.textContent='L’IA rédige…'}})});
+  form.addEventListener('submit',function(){var st=[].map.call(box.querySelectorAll('[data-step]'),function(s){return{when:s.querySelector('[data-when]').value,kind:s.querySelector('[data-kind]').value,text:s.querySelector('[data-text]').value}});document.getElementById('steps_json').value=JSON.stringify(st)});
+})();`;
+  return shell({ company, active: 'relances', todo, title: 'Scénario', body, script });
 }
