@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { query, one } from './db.js';
 import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from './conversation.js';
-import { relanceDraft, scenarioDraft, scenarioReport } from './llm.js';
+import { relanceDraft, scenarioDraft, scenarioReport, relanceFill } from './llm.js';
 import { notifyNewFeedback } from './notify.js';
 import { forwardMessage, logEvent } from './campaigns.js';
 
@@ -261,4 +261,24 @@ export async function saveScenario(id, input) {
     [r.id, f.mode, f.persona, f.scenario_brief, JSON.stringify(f.scenario), JSON.stringify(questions), ready],
   );
   return { relance: await one('select * from relances where id=$1', [r.id]), note };
+}
+
+// ---------- Assistant : toute la fiche (et le scénario) à partir de notes en vrac ----------
+const FIELDS = ['org', 'first_name', 'role', 'phone', 'audience', 'pain', 'context', 'moment_question', 'campaign_title', 'campaign_subject', 'campaign_question', 'campaign_pitch'];
+export async function fillRelance(notes, id = null) {
+  const text = clean(notes, 6000);
+  if (!text) throw new Error('Racontez-moi le compte en quelques phrases.');
+  const current = id ? await one('select * from relances where id::text=$1', [id]) : null;
+  if (id && !current) throw new Error('Compte introuvable.');
+  const cur = current ? Object.fromEntries([...FIELDS, 'persona', 'scenario_brief'].map((k) => [k, current[k]]).filter(([, v]) => v)) : {};
+  const d = await relanceFill({ notes: text, current: cur });
+  const fields = Object.fromEntries(FIELDS.map((k) => [k, d[k] ?? '']));
+  if (!fields.org || !fields.first_name || !fields.audience) throw new Error('Il me manque au moins l’organisation, le prénom et le public.');
+  const saved = await saveRelance(fields, current?.id || null);
+  const steps = cleanSteps(d.steps);
+  await query(
+    `update relances set mode=$2, persona=$3, scenario_brief=$4, scenario=$5, scenario_questions=$6, scenario_ready=false, updated_at=now() where id=$1`,
+    [saved.id, steps.some((x) => x.kind === 'question') ? d.mode : 'classic', clean(d.persona, 120) || null, clean(d.scenario_brief, 4000) || null, JSON.stringify(steps), JSON.stringify(d.questions || [])],
+  );
+  return { relance: await one('select * from relances where id=$1', [saved.id]), note: d.note, questions: d.questions || [] };
 }

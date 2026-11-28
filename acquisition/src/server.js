@@ -11,7 +11,7 @@ import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
 import { prospectionView, homeView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView } from './crm-view.js';
-import { saveRelance, listRelances, relanceInvite, saveScenario } from './relances.js';
+import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance } from './relances.js';
 import { costReport } from './costs.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
@@ -391,6 +391,17 @@ export function createApp() {
     const r = await one('select * from relances where id::text=$1', [req.params.id]);
     if (!r) return res.redirect('/relances');
     res.send(relanceFormView({ company: req.company, r, todo: await todoCount() }));
+  });
+  app.post('/relances/assist', auth, async (req, res) => {
+    const id = req.body.id || null;
+    try {
+      const { relance, note, questions } = await fillRelance(req.body.notes, id);
+      res.send(relanceFormView({ company: req.company, r: relance, note, questions, todo: await todoCount() }));
+    } catch (err) {
+      console.error('[assistant]', err.message);
+      const r = id ? await one('select * from relances where id::text=$1', [id]) : {};
+      res.status(400).send(relanceFormView({ company: req.company, r: r || {}, error: err.message, todo: await todoCount() }));
+    }
   });
   app.get('/relances/:id/scenario', auth, async (req, res) => {
     const r = await one('select * from relances where id::text=$1', [req.params.id]);

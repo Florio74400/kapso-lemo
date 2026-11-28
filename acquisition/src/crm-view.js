@@ -589,11 +589,20 @@ export function relancesView({ company, relances, todo, base, invite }) {
   return shell({ company, active: 'relances', todo, title: 'Relances', body, script });
 }
 
-export function relanceFormView({ company, r = {}, error = '', todo }) {
+export function relanceFormView({ company, r = {}, error = '', todo, note = '', questions = [] }) {
   const f = (name, label, help = '', type = 'input', ph = '') => `<div class="field"><label for="${name}">${label}</label>
     ${type === 'textarea' ? `<textarea id="${name}" name="${name}" rows="3" placeholder="${esc(ph)}" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;font-size:15px">${esc(r[name] || '')}</textarea>` : `<input id="${name}" name="${name}" value="${esc(r[name] || '')}" placeholder="${esc(ph)}">`}
     ${help ? `<p class="help">${help}</p>` : ''}</div>`;
-  const body = `<div class="head"><div><h1>${r.id ? `Modifier · ${esc(r.org)}` : 'Ajouter un compte'}</h1><p class="sub">Laissez vides les questions : LEMO les rédige à partir de la fiche. Vous pourrez les retoucher ensuite.</p></div></div>
+  const body = `<div class="head"><div><h1>${r.id ? `Modifier · ${esc(r.org)}` : 'Ajouter un compte'}</h1><p class="sub">Le plus simple : racontez le compte à l’assistant, il remplit tout. Vous relisez ensuite chaque champ.</p></div></div>
+  <form class="card form" method="post" action="/relances/assist" style="margin-top:24px;max-width:none;background:#F7F8FF;border-color:#DADFFF" id="assist">
+    ${r.id ? `<input type="hidden" name="id" value="${esc(r.id)}">` : ''}
+    <div class="field"><label for="notes">${r.id ? 'Compléter avec l’assistant' : 'Racontez-moi le compte'}</label>
+      <textarea id="notes" name="notes" rows="5" placeholder="Tapez ou dictez en vrac. Ex : Théo Le Dortz, responsable marketing digital à la Plenitude Arena, 06 47 88 73 57. Son problème : les VIP invités par les marques en loge, personne n’a leurs coordonnées. Idée : la marque leur envoie un lien WhatsApp avec les dernières infos de la soirée…" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;font-size:15px;background:#fff"></textarea>
+      <p class="help">L’assistant remplit toute la fiche et propose le scénario. Il n’invente aucun fait : ce qui manque, il vous le demande. Rien n’est envoyé à personne.</p></div>
+    <div><button class="wa" type="submit" id="assist-go">Remplir avec l’assistant</button></div>
+  </form>
+  ${note ? `<p class="card" style="margin-top:16px;background:#F2FBF5;border-color:#BFE6CB">${esc(note)}${r.id ? ` <a href="/relances/${esc(r.id)}/scenario">Voir le scénario</a>` : ''}</p>` : ''}
+  ${questions.length ? `<div class="card" style="margin-top:12px;background:#FFF7F3;border-color:#F6C9B8"><strong>L’assistant vous demande</strong><ul style="margin:6px 0 0 18px">${questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ul><p class="note">Répondez dans la case ci-dessus, il complétera la fiche.</p></div>` : ''}
   <form class="card form" method="post" action="${r.id ? `/relances/${esc(r.id)}` : '/relances'}" style="margin-top:24px">
     ${error ? `<p style="color:var(--red-ink)">${esc(error)}</p>` : ''}
     ${f('org', 'Organisation', '', 'input', 'UTMB')}
@@ -610,7 +619,8 @@ export function relanceFormView({ company, r = {}, error = '', todo }) {
     ${f('campaign_pitch', 'Pourquoi cette campagne', 'Une ou deux phrases affichées sous la campagne, qui la relient à sa douleur. Vide = rédigée par LEMO si la douleur est remplie.', 'textarea')}
     <div><button class="wa" type="submit">${r.id ? 'Enregistrer' : 'Créer la relance'}</button> <a class="ghost" href="/relances" style="margin-left:8px">Annuler</a></div>
   </form>`;
-  return shell({ company, active: 'relances', todo, title: 'Relances', body });
+  const script = `document.getElementById('assist').addEventListener('submit',function(){var b=document.getElementById('assist-go');b.textContent='L’assistant remplit la fiche…';b.disabled=true});`;
+  return shell({ company, active: 'relances', todo, title: 'Relances', body, script });
 }
 
 

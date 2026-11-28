@@ -67,6 +67,7 @@ function purposeOf(schema) {
     [BlindSpotQuestion, 'Relance angle mort'], [ExperienceReport, 'Analyse de la démo'], [CampaignDraft, 'Rédaction de campagne'],
     [CampaignResponse, 'Analyse d’un retour participant'], [RelanceDraft, 'Fiche de relance'],
     [ScenarioDraft, 'Scénario sur mesure'], [ScenarioReport, 'Analyse d’un scénario'],
+    [RelanceFill, 'Remplissage d’une fiche'],
   ]);
   return names.get(schema) || 'Autre';
 }
@@ -594,6 +595,59 @@ ${pain ? `Enjeu de ${org}, connu du fondateur (ne le recopie pas) : ${pain}` : '
 Sans emoji, sans gras, sans tiret long (—) ni moyen (–).
 ${GROUNDING}`,
     answers.map((a, i) => `<etape n="${i + 1}" moment="${a.when || ''}">\n<question>${a.question}</question>\n<reponse>${a.answer}</reponse>\n</etape>`).join('\n'),
+    'medium',
+  );
+}
+
+// ================= Relance : l'assistant remplit toute la fiche à partir de notes en vrac =================
+export const RelanceFill = z.object({
+  org: z.string().describe('Nom de l’organisation, tel qu’on l’écrit dans une phrase (« la Plenitude Arena » ou « Plenitude Arena »).'),
+  first_name: z.string().describe('Prénom seul de la personne relancée.'),
+  role: z.string().nullable().describe('Son rôle, si connu. null sinon.'),
+  phone: z.string().nullable().describe('Son numéro au format international, chiffres seuls (ex : 33647887357), seulement s’il est donné. null sinon.'),
+  audience: z.string().describe('Son public, avec article, au pluriel (ex : « les invités VIP en loge »).'),
+  pain: z.string().describe('Sa douleur et ce qui compte pour lui, 2 ou 3 phrases, formulées comme on pourrait les lui dire en face. Lu par l’IA pendant sa démo.'),
+  context: z.string().nullable().describe('Notes internes : historique, montants, prochaines étapes, précautions. Ce qu’on ne lui dirait pas en face. null si rien.'),
+  moment_question: z.string().describe('Démo classique : la question qui ouvre sa démo, un moment marquant récent de son propre monde, 30 mots maximum, finit par « Par écrit ou en vocal. »'),
+  campaign_title: z.string().describe('Titre de la campagne, 2 à 6 mots.'),
+  campaign_subject: z.string().describe('Sujet tel qu’écrit dans le message transféré, avec article, 12 mots maximum.'),
+  campaign_question: z.string().describe('Question posée à son public, ouverte, 25 mots maximum.'),
+  campaign_pitch: z.string().describe('1 ou 2 phrases, 40 mots maximum : comment cette campagne répond à sa douleur (le mécanisme concret).'),
+  mode: z.enum(['classic', 'scenario']).describe('« scenario » si son public est anonyme ou injoignable directement (spectateurs, invités VIP, usagers) : il vivra l’expérience de ce public. « classic » si son public est dans son propre réseau (équipe, bénévoles, moniteurs).'),
+  persona: z.string().describe('Qui parle dans le scénario, avec article (ex : « l’assistant de la Plenitude Arena »).'),
+  scenario_brief: z.string().describe('Le déroulé de l’expérience à simuler, en quelques phrases : qui envoie le lien, les moments clés, le ton. Uniquement à partir des notes.'),
+  steps: z.array(ScenarioStep).describe('Le scénario, 4 à 8 étapes, mêmes règles que pour un scénario sur mesure. Toujours rempli, même si mode = classic.'),
+  questions: z.array(z.string()).describe('0 à 4 questions courtes au fondateur : ce qui manque pour une fiche juste (faits, numéro, nom du partenaire…).'),
+  note: z.string().describe('Une phrase au fondateur : ce que tu as rempli et ce qu’il doit vérifier en priorité.'),
+});
+
+export async function relanceFill({ notes, current = {} }) {
+  if (llmMode() === 'simulated') {
+    const org = current.org || (notes.match(/\b(?:chez|pour)\s+([A-ZÀ-Ý][\wÀ-ÿ'’-]*(?:\s+[A-ZÀ-Ý][\wÀ-ÿ'’-]*)*)/)?.[1]) || 'Compte à nommer';
+    const first = current.first_name || notes.match(/^\s*([A-ZÀ-Ý][a-zà-ÿ-]+)/)?.[1] || 'Prénom';
+    const d = await scenarioDraft({ org, firstName: first, audience: current.audience || 'les invités VIP', pain: notes, brief: notes });
+    return {
+      org, first_name: first, role: current.role || null, phone: current.phone || notes.match(/\+?(\d[\d ]{9,14}\d)/)?.[1]?.replace(/\D/g, '').replace(/^0/, '33') || null,
+      audience: current.audience || 'les invités VIP', pain: notes.slice(0, 400), context: current.context || null,
+      moment_question: `Pensez à votre dernier événement chez ${org} : quel moment vous a le plus marqué ? Par écrit ou en vocal.`,
+      campaign_title: 'Soirée VIP', campaign_subject: `votre dernière soirée chez ${org}`,
+      campaign_question: `Lors de votre dernière soirée chez ${org}, quel moment vous a le plus marqué ?`,
+      campaign_pitch: 'Cette campagne montre comment LEMO touche un public que personne ne connaît aujourd’hui.',
+      mode: 'scenario', persona: d.persona, scenario_brief: notes.slice(0, 600), steps: d.steps, questions: d.questions,
+      note: 'Fiche remplie à partir de vos notes : vérifiez la douleur et le scénario.',
+    };
+  }
+  return structured(
+    RelanceFill,
+    `Tu es l'assistant du fondateur de LEMO (moteur d'analyse émotionnelle en temps réel par WhatsApp). Il prépare une démo de relance pour un prospect et te donne ses notes en vrac, souvent dictées.
+Remplis toute la fiche. Règles :
+- N'invente AUCUN fait : nom, rôle, numéro, horaires, services, chiffres viennent des notes ou de la fiche actuelle. Sinon null ou formulation générale, et la question correspondante dans « questions ».
+- Si une fiche actuelle existe, garde ses valeurs sauf si les notes les changent ou les complètent.
+- Sépare bien ce qu'on peut lui dire en face (pain, lu par l'IA pendant sa démo) de ce qui est interne (context : montants, historique, stratégie, précautions).
+- La démo classique : il raconte un moment de son monde, puis transfère une campagne à son public. Le scénario : il vit l'expérience de son public, guidé par l'assistant de la marque (accueil dans la boucle WhatsApp et accord pour vivre l'expérience à fond et partager son ressenti ; cadre de la démo en italique « imaginez que vous êtes… », temps accéléré ; dernières infos juste avant ; question à chaud vers la fin ; question le lendemain).
+- Tout au vouvoiement, concret, sans jargon, sans emoji, sans tiret long (—) ni moyen (–). Français simple.
+${GROUNDING}`,
+    `<fiche_actuelle>${JSON.stringify(current)}</fiche_actuelle>\n<notes_du_fondateur>${notes}</notes_du_fondateur>`,
     'medium',
   );
 }

@@ -766,6 +766,29 @@ test('relance en scénario sur mesure : réglé dans le CRM avec l’IA, vécu c
   assert.match(list, /Son avis sur la démo<\/h3><p class="quote">Très parlant/);
 });
 
+test('assistant : une fiche de relance entière (et son scénario) à partir de notes en vrac', async () => {
+  const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  const post = (path, body) => fetch(`${base}${path}`, { method: 'POST', redirect: 'manual', headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
+  const empty = await post('/relances/assist', { notes: '' });
+  assert.equal(empty.status, 400);
+  const page = await post('/relances/assist', { notes: 'Margaux, marketing digital pour Stade Ernest, 06 12 34 56 78. Les supporters ne laissent aucun retour pendant le match.' }).then((x) => x.text());
+  assert.match(page, /Fiche remplie à partir de vos notes/);
+  const r = await one(`select * from relances where org='Stade Ernest'`);
+  assert.ok(r, 'fiche créée');
+  assert.equal(r.first_name, 'Margaux');
+  assert.equal(r.phone, '33612345678');
+  assert.match(r.pain, /supporters/);
+  assert.ok(r.campaign_pitch && r.moment_question);
+  assert.equal(r.mode, 'scenario');
+  assert.equal(r.scenario_ready, false, 'le scénario attend la validation du fondateur');
+  assert.ok(r.scenario.some((x) => x.kind === 'question'));
+  // Compléter une fiche existante : on garde ce qui est rempli
+  await post('/relances/assist', { id: r.id, notes: 'Elle préfère être contactée le matin.' });
+  const r2 = await one('select * from relances where id=$1', [r.id]);
+  assert.equal(r2.org, 'Stade Ernest');
+  assert.equal(r2.code, r.code);
+});
+
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {
   const { costMicroUsd } = await import('../src/llm.js');
   // Opus 5.5 : 4 $ / M jetons lus, 20 $ / M écrits -> 1 000 lus + 500 écrits = 0,014 $
