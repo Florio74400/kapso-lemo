@@ -7,7 +7,7 @@
 const APP_ICONS = `<link rel="apple-touch-icon" sizes="180x180" href="/public/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/public/favicon-32.png">
 <link rel="manifest" href="/public/manifest.webmanifest">
-<meta name="apple-mobile-web-app-title" content="LEMO"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Démo LEMO"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">`;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -226,7 +226,7 @@ function personHtml(m) {
 // Habillage commun : barre latérale (menu sur mobile), compte en bas, contenu à droite.
 export function shell({ company, active, todo = 0, title, body, script = '' }) {
   const nav = `
-  <div class="brand"><strong>LEMO</strong><span class="sub" style="font-size:12px;margin:0">Acquisition</span></div>
+  <div class="brand"><strong>Démo LEMO</strong></div>
   <nav class="nav">
     <a class="${active === 'home' ? 'on' : ''}" href="/">${icon('home')} Homepage <span class="count">${todo}</span></a>
     <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection</a>
@@ -241,12 +241,12 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   <div class="me"><div class="avatar">${esc(initials(company.name))}</div><div class="who">${esc(company.name)}<span>${esc(company.admin_email)}</span></div>
     <a href="/logout" title="Sortir" aria-label="Sortir">${icon('logout', 17)}</a></div>`;
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#FFFFFF">${APP_ICONS}<title>${esc(title)} · LEMO</title><style>${CSS}</style></head><body>
+<meta name="theme-color" content="#FFFFFF">${APP_ICONS}<title>${esc(title)} · Démo LEMO</title><style>${CSS}</style></head><body>
 <div class="shell">
   <aside class="side" id="side">${nav}</aside>
   <div class="scrim" id="scrim"></div>
   <div style="flex:1;min-width:0">
-    <header class="top"><button type="button" id="open" aria-label="Menu">${icon('menu', 22)}</button><strong>LEMO</strong><span style="width:34px"></span></header>
+    <header class="top"><button type="button" id="open" aria-label="Menu">${icon('menu', 22)}</button><strong>Démo LEMO</strong><span style="width:34px"></span></header>
     <main class="main">${body}</main>
   </div>
 </div>
@@ -478,7 +478,7 @@ export function architectureView({ company, todo, a }) {
 // Page de connexion aux couleurs de LEMO.
 export function loginView({ error = '', logo }) {
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#FFFFFF">${APP_ICONS}<title>Connexion · LEMO</title>
+<meta name="theme-color" content="#FFFFFF">${APP_ICONS}<title>Connexion · Démo LEMO</title>
 <style>
 @font-face{font-family:'Montserrat';font-style:normal;font-weight:100 900;font-display:swap;src:url(/public/montserrat.woff2) format('woff2')}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -500,7 +500,7 @@ button:hover{background:#6B7CFF}
 <main class="box">
   <span class="logo" aria-label="LEMO">${logo}</span>
   <h1>Connexion</h1>
-  <p class="sub">Votre espace LEMO.</p>
+  <p class="sub">Votre espace Démo LEMO.</p>
   <form method="post" action="/login">
     <label for="email">E-mail</label><input id="email" name="email" type="email" placeholder="E-mail" required autocomplete="username">
     <label for="password">Mot de passe</label><input id="password" name="password" type="password" placeholder="Mot de passe" required autocomplete="current-password">

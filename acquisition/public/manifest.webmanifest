@@ -1,6 +1,6 @@
 {
-  "name": "LEMO Acquisition",
-  "short_name": "LEMO",
+  "name": "Démo LEMO",
+  "short_name": "Démo LEMO",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",

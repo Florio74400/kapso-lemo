@@ -506,7 +506,7 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
 
   // Connexion aux couleurs de LEMO
   const loginPage = await fetch(`${base}/login`).then((r) => r.text());
-  assert.match(loginPage, /<title>Connexion · LEMO<\/title>/);
+  assert.match(loginPage, /<title>Connexion · Démo LEMO<\/title>/);
   assert.match(loginPage, /<svg[^>]*viewBox="11.5 132.5 355.5 111.3"/);
   assert.match(loginPage, /placeholder="E-mail"/);
   assert.match(loginPage, /<link rel="apple-touch-icon" sizes="180x180" href="\/public\/apple-touch-icon\.png">/);

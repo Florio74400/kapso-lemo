@@ -1,4 +1,4 @@
-// Serveur LEMO Mini : webhook Kapso + mini-CRM + simulateur (mode démo).
+// Serveur Démo LEMO : webhook Kapso + CRM de la démo (prospection, relances) + simulateur (mode démo).
 import crypto from 'node:crypto';
 import express from 'express';
 import QRCode from 'qrcode';
@@ -511,7 +511,7 @@ export async function start() {
   startJobs();
   const app = createApp();
   return app.listen(config.port, () => {
-    console.log(`LEMO Mini sur ${config.publicUrl}  |  base: ${dbKind()}  |  IA: ${llmMode()}  |  WhatsApp: ${kapsoLive() ? 'Kapso' : 'simulé'}`);
+    console.log(`Démo LEMO sur ${config.publicUrl}  |  base: ${dbKind()}  |  IA: ${llmMode()}  |  WhatsApp: ${kapsoLive() ? 'Kapso' : 'simulé'}`);
   });
 }
 

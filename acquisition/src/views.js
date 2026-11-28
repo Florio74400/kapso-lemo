@@ -38,8 +38,8 @@ ul{margin:4px 0;padding-left:20px}.row{display:flex;gap:10px;align-items:center;
 
 export function layout({ title, body, company, banner }) {
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · LEMO Mini</title><style>${CSS}</style></head><body>
-<header><strong>LEMO Mini</strong><nav>${company ? `<span class="mute">${esc(company.name)}</span><a href="/early-adopters">Early adopters</a><a href="/">Collectes</a><a href="/settings">Réglages</a>${banner?.demo ? '<a href="/demo">Simulateur</a>' : ''}<a href="/logout">Sortir</a>` : ''}</nav></header>
+<title>${esc(title)} · Démo LEMO</title><style>${CSS}</style></head><body>
+<header><strong>Démo LEMO</strong><nav>${company ? `<span class="mute">${esc(company.name)}</span><a href="/early-adopters">Early adopters</a><a href="/">Collectes</a><a href="/settings">Réglages</a>${banner?.demo ? '<a href="/demo">Simulateur</a>' : ''}<a href="/logout">Sortir</a>` : ''}</nav></header>
 <main>${banner?.text ? `<div class="banner">${banner.text}</div>` : ''}${body}</main></body></html>`;
 }
 

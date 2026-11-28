@@ -7,7 +7,7 @@ import { config } from './config.js';
 import { one } from './db.js';
 
 export async function notifyNewFeedback({ firstName, inviter, org }) {
-  const title = `LEMO : ${firstName || 'quelqu’un'}${org ? ` (${org})` : ''} a terminé son parcours`;
+  const title = `Démo LEMO : ${firstName || 'quelqu’un'}${org ? ` (${org})` : ''} a terminé son parcours`;
   const body = `${firstName || 'Un early adopter'}${inviter ? `, invité par ${inviter},` : ''} vient de raconter son moment. Sa fiche et le bouton « Écrire » vous attendent sur la Homepage.`;
   const link = `${config.publicUrl}/`;
   const jobs = [];
