@@ -899,20 +899,12 @@ test('démo générique : aucun prénom ni organisation, synthèse courte, 3 per
   assert.match(synth, /\*Enquête à J\+4 :\*/);
   assert.match(synth, /\*La différence :\* à chaud/);
   assert.doesNotMatch(synth, /retrouver le mail/);
-  assert.match(outs.at(-2), /^\*À vous d'envoyer une campagne\*\nFaites vivre la même expérience à 3 personnes maximum/);
-  assert.match(outs.at(-1), /capitaines de LEMO[\s\S]*\[Écrire un e-mail\] .*\/go\/m\/[A-Z0-9]{6}$/);
+  assert.match(outs.at(-1), /^Contactez l’un des capitaines de LEMO\.\n\[Écrire un e-mail\] .*\/go\/m\/[A-Z0-9]{6}$/);
+  assert.ok(outs.at(-2).startsWith('*Vu par LEMO'), 'plus de message de campagne');
+  const m = await one('select * from members where phone_hash=$1', [phoneHash(G)]);
+  assert.equal((await one('select count(*)::int as n from campaigns where member_id=$1', [m.id])).n, 0);
   const mail = await fetch(`${base}/go/m/XXXXXX`).then((x) => x.text());
   assert.match(mail, /mailto:mehdi@lemohq\.com\?subject=J%E2%80%99ai%20test%C3%A9%20LEMO%2C%20c%E2%80%99est%20g%C3%A9nial%20!/);
-  // La campagne transférée ne cite personne
-  const m = await one('select * from members where phone_hash=$1', [phoneHash(G)]);
-  const c = await one('select * from campaigns where member_id=$1', [m.id]);
-  assert.match(c.forward_message, /^Bonjour, j'aimerais votre ressenti, à chaud, sur un moment marquant de votre journée\./);
-  // 3 participants, puis le lien ne marche plus
-  for (const p of ['33611000001', '33611000002', '33611000003']) await say(p, `Hey LEMO, je réponds (campagne ${c.code})`);
-  assert.match(await lastOut('33611000001'), /Pouvez-vous me décrire/);
-  assert.equal((await fetch(`${base}/c/${c.code}`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } })).status, 410);
-  await say('33611000004', `Hey LEMO, je réponds (campagne ${c.code})`);
-  assert.match(await lastOut('33611000004'), /^Merci ! Cette campagne a déjà reçu toutes ses réponses\./);
   // Fin : un seul message, puis silence
   const before = (await outsOf(G)).length;
   await say(G, 'Et ensuite ?');

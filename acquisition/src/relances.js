@@ -138,6 +138,11 @@ export async function welcomeRelance(msg, code) {
 export async function relanceEnding(member, phone) {
   const r = await one('select * from relances where id=$1', [member.relance_id]);
   if (!r) return;
+  if (r.generic) {
+    // Démo générique : pas de campagne pour l'instant, seulement le contact des capitaines.
+    await reply(phone, 'Contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}` } });
+    return;
+  }
   // Une campagne neuve à chaque démo terminée (une démo refaite ne reprend pas l'ancienne).
   let c = await one(`select * from campaigns where member_id=$1 and created_at > now() - interval '2 minutes' order by created_at desc limit 1`, [member.id]);
   if (!c) {
@@ -149,17 +154,6 @@ export async function relanceEnding(member, phone) {
     );
   }
   await logEvent(member.id, 'R', 'campaign_created');
-  if (r.generic) {
-    const n = member.invites_total || GENERIC_INVITES;
-    await reply(
-      phone,
-      `*À vous d'envoyer une campagne*\nFaites vivre la même expérience à ${n} personnes maximum. Touchez le bouton : le message est prêt. Leurs retours arrivent ici, à chaud, sans leur numéro.`,
-      { cta: { text: 'Envoyer la campagne', url: `${config.publicUrl}/go/c/${c.code}`, footer: `${n} personnes maximum · sans leur numéro` } },
-    );
-    await pause(PAUSE_MS);
-    await reply(phone, 'Une question, un projet ? Contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}`, footer: CAPTAIN_EMAIL } });
-    return;
-  }
   await reply(
     phone,
     `*À vous de le faire vivre*\nNous avons préparé une campagne pour ${r.org}.\n*Pour :* ${r.audience}\n*Sujet :* ${c.title}\n*La question :* « ${c.question} »${r.campaign_pitch ? `\n\n${r.campaign_pitch}` : ''}\n\nTouchez le bouton et choisissez une ou plusieurs personnes, ${member.invites_total || 5} au maximum : le message est prêt. Les premiers retours arrivent en quelques minutes, ici, sans leur numéro.`,
@@ -402,6 +396,6 @@ export async function genericEnd(msg, member) {
     and created_at >= coalesce((select max(created_at) from ab_events where member_id=$1 and kind='relance_start'), 'epoch') limit 1`, [member.id]);
   if (shown) return 'demo_finished_silent';
   await logEvent(member.id, 'R', 'limit_shown');
-  await reply(msg.phone, 'Vous êtes arrivé au bout du test : vous ne pouvez plus écrire de messages ici. Pour aller plus loin, contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}`, footer: CAPTAIN_EMAIL } });
+  await reply(msg.phone, 'Vous êtes arrivé au bout du test : vous ne pouvez plus écrire de messages ici. Pour aller plus loin, contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}` } });
   return 'demo_finished';
 }
