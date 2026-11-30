@@ -680,7 +680,7 @@ test('relance : compte préparé dans le CRM, démo personnalisée, campagne pr�
   const page = await fetch(`${base}/r/${r.code}`, { headers: BROWSER }).then((x) => x.text());
   assert.match(page, /og:title" content="David, Florio vous a préparé une démo LEMO"/);
   assert.match(page, /Bonjour David,<br>Florio vous a préparé<br>une démo LEMO\./);
-  assert.match(page, new RegExp(`"relance":\\{"code":"${r.code}","name":"David"\\}`));
+  assert.match(page, new RegExp(`"relance":\\{"code":"${r.code}","name":"David","text":null\\}`));
   assert.ok((await one('select opened_at from relances where id=$1', [r.id])).opened_at);
 
   // WhatsApp : accueil personnalisé, sa question, la relance, la synthèse, puis la campagne prête
@@ -841,6 +841,41 @@ test('atelier : démo construite en conversation avec l’IA, boutons et relance
   const m2 = await one('select scenario_answers from members where phone_hash=$1', [phoneHash(J)]);
   assert.equal(m2.scenario_answers.length, 3);
   assert.equal(m2.scenario_answers[2].question, m.followup);
+});
+
+test('mise en situation : page qui explique, opt-in, repères, relance LEMO, fin « Sans LEMO / Avec LEMO »', async () => {
+  await query(`insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question, mode, scenario_ready, persona,
+      landing_title, landing_lines, landing_button, wa_message, outro, scenario)
+    values ('ACCTST','l’Accor Arena','Maximilien','les invités VIP en loge','','','','','scenario',true,'l’assistant VIP de l’Accor Arena',
+      'Bonjour Maximilien,\nprenez la place d’un invité d’EDF.', 'EDF transfère ce lien à ses invités.\nL’invité reçoit les infos et accepte d’être recontacté.', 'Recevoir les dernières infos',
+      'Bonjour, je suis invité par EDF, je veux les dernières infos.', '*Sans LEMO :* rien.', $1)`,
+    [JSON.stringify([
+      { when: '', kind: 'message', text: 'Bonsoir Maximilien, bienvenue de la part d’EDF.', options: [] },
+      { when: '', kind: 'note', text: '22h40, le concert se termine', options: [] },
+      { when: '', kind: 'question', text: 'Comment avez-vous vécu la soirée ?', options: [] },
+      { when: '', kind: 'followup', text: 'Creuser le moment marquant.', options: [] },
+      { when: '', kind: 'note', text: 'Le lendemain matin, l’invité reçoit :', options: [] },
+      { when: '', kind: 'buttons', text: 'Le prochain concert qui vous ferait revenir ?', options: ['Rap / urbain', 'Pop / variété', 'Rock / électro'] },
+    ])]);
+  const page = await fetch(`${base}/r/ACCTST`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } }).then((x) => x.text());
+  assert.match(page, /prenez la place d’un invité d’EDF/);
+  assert.match(page, /<ol class="how"><li>EDF transfère ce lien/);
+  assert.match(page, />Recevoir les dernières infos</);
+  assert.match(page, /"text":"Bonjour, je suis invité par EDF, je veux les dernières infos\."/);
+  const M = '33600778899';
+  await say(M, 'Bonjour, je suis invité par EDF, je veux les dernières infos. (ACCTST)');
+  let outs = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(M)])).map((x) => x.body);
+  assert.equal(outs[1], '_22h40, le concert se termine_');
+  await say(M, 'Super concert, mais trente minutes au vestiaire en sortant.');
+  await say(M, 'De l’agacement, la soirée finissait mal.');
+  await say(M, 'Rap / urbain');
+  const end = await lastOut(M);
+  assert.match(end, /^\*Fin de la simulation\. Ce que l’Accor Arena a capté :\*/);
+  assert.match(end, /\*Son choix :\* Rap \/ urbain/);
+  assert.match(end, /\*Sans LEMO :\* rien\./);
+  assert.match(end, /\[On en parle \?\]/);
+  const m = await one('select state from members where phone_hash=$1', [phoneHash(M)]);
+  assert.equal(m.state, 'experienced', 'pas de question d’avis : terminé');
 });
 
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {

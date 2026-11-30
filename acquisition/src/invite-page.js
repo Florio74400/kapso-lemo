@@ -20,7 +20,8 @@ export function invitePage({ wa, waNumber = '', base, inviter, code = null, rela
   // Relance : on connaît déjà la personne, pas besoin de lui demander son prénom.
   const title = relance ? `${relance.first_name}, Florio vous a préparé une démo LEMO` : `${inviter} vous invite sur LEMO`;
   // JSON dans une balise script : on neutralise « < » pour qu'aucune valeur ne puisse fermer la balise.
-  const cfg = JSON.stringify({ wa, waNumber: String(waNumber), code: code || '', relance: relance ? { code: relance.code, name: relance.first_name } : null }).replace(/</g, '\\u003c');
+  const cfg = JSON.stringify({ wa, waNumber: String(waNumber), code: code || '', relance: relance ? { code: relance.code, name: relance.first_name, text: relance.wa_text || null } : null }).replace(/</g, '\\u003c');
+  const lines = relance?.landing_lines ? String(relance.landing_lines).split('\n').map((l) => l.trim()).filter(Boolean) : [];
   return `<!doctype html>
 <html lang="fr">
 <head>
@@ -59,6 +60,9 @@ button,input{font:inherit;color:inherit}
 .screen.is-pre{opacity:0;transform:translateY(10px)}
 .screen[hidden]{display:none}
 .title{text-wrap:balance;font-size:clamp(22px,1vw + 18px,27px);line-height:1.3;font-weight:600;letter-spacing:-.02em}
+.how{list-style:none;counter-reset:n;margin-top:22px;text-align:left;display:grid;gap:12px;font-size:14px;line-height:1.45;color:var(--grey-700)}
+.how li{counter-increment:n;display:grid;grid-template-columns:24px 1fr;gap:10px}
+.how li::before{content:counter(n);width:22px;height:22px;border-radius:50%;background:#F1F2F6;color:var(--ink);font-size:12px;font-weight:600;display:grid;place-items:center}
 .cta{margin-top:28px;width:100%;display:flex;align-items:center;justify-content:center;height:48px;font-size:14px;font-weight:500;border-radius:var(--r-button);border:1px solid var(--ink);background:var(--ink);color:var(--white);cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease}
 .cta:hover{background:var(--accent);border-color:var(--accent)}
 .cta:focus-visible,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -87,8 +91,9 @@ button,input{font:inherit;color:inherit}
       <canvas class="orb" id="orb" aria-hidden="true"></canvas>
       <div class="screens">
         <section class="screen" id="s1" aria-labelledby="t1">
-          <h1 class="title" id="t1">${relance ? `Bonjour ${esc(relance.first_name)},<br>Florio vous a préparé<br>une démo LEMO.` : `Bienvenue, ${esc(inviter)}<br>vous invite sur LEMO.`}</h1>
-          <button class="cta" id="start" type="button">Commencer</button>
+          <h1 class="title" id="t1">${relance?.landing_title ? esc(relance.landing_title).replace(/\n/g, '<br>') : relance ? `Bonjour ${esc(relance.first_name)},<br>Florio vous a préparé<br>une démo LEMO.` : `Bienvenue, ${esc(inviter)}<br>vous invite sur LEMO.`}</h1>
+          ${lines.length ? `<ol class="how">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
+          <button class="cta" id="start" type="button">${esc(relance?.landing_button || 'Commencer')}</button>
         </section>
         <section class="screen is-pre" id="s2" hidden>
           <form class="field" id="form" novalidate>

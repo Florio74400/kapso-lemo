@@ -522,7 +522,7 @@ ${GROUNDING}`,
 // Dans la démo, le temps est accéléré : chaque étape arrive dès la réponse précédente, avec son moment en italique.
 const ScenarioStep = z.object({
   when: z.string().describe('Le moment de l’expérience, en quelques mots, affiché en italique. Ex : « 15 minutes avant le début », « À 20 minutes de la fin », « Le lendemain matin ». Vide pour un message hors chronologie.'),
-  kind: z.enum(['message', 'question', 'buttons', 'followup']).describe('« message » : envoyé sans attendre (accueil, cadre, infos). « question » : question ouverte, LEMO attend la réponse. « buttons » : question avec 2 ou 3 boutons de réponse, LEMO attend le choix. « followup » : relance écrite EN DIRECT par LEMO sur la réponse précédente (ex : creuser l’émotion) ; text = la consigne pour LEMO, pas le message.'),
+  kind: z.enum(['message', 'question', 'buttons', 'followup', 'note']).describe('« note » : un repère court en italique entre deux messages (ex : « Le lendemain matin, l’invité reçoit : »). « message » : envoyé sans attendre (accueil, cadre, infos). « question » : question ouverte, LEMO attend la réponse. « buttons » : question avec 2 ou 3 boutons de réponse, LEMO attend le choix. « followup » : relance écrite EN DIRECT par LEMO sur la réponse précédente (ex : creuser l’émotion) ; text = la consigne pour LEMO, pas le message.'),
   text: z.string().describe('Le texte WhatsApp exact (ou, pour « followup », la consigne de relance), vouvoiement, 70 mots maximum, sans emoji, sans tiret long ni moyen. *gras* WhatsApp autorisé avec parcimonie.'),
   options: z.array(z.string()).describe('Seulement pour « buttons » : 2 ou 3 réponses, 20 caractères maximum chacune. Vide sinon.'),
 });

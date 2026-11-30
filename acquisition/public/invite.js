@@ -12,7 +12,7 @@
   var REDIRECT_DELAY = 1800; // ms : le temps de voir l'orbe se déplier en onde, puis WhatsApp
   // Le message prérempli « Hey LEMO, c'est <prénom> ! » est celui que LEMO reconnaît pour lancer l'accueil.
   var WA_TEXT = function (prenom) {
-    if (CFG.relance) return "Hey LEMO, c'est " + CFG.relance.name + ' ! (' + CFG.relance.code + ')';
+    if (CFG.relance) return (CFG.relance.text || "Hey LEMO, c'est " + CFG.relance.name + ' !') + ' (' + CFG.relance.code + ')';
     return "Hey LEMO, c'est " + prenom + ' !' + (CFG.code ? ' (invitation ' + CFG.code + ')' : '');
   };
   var waLink = function (prenom) { return CFG.waNumber ? 'https://wa.me/' + CFG.waNumber + '?text=' + encodeURIComponent(WA_TEXT(prenom)) : CFG.wa; };

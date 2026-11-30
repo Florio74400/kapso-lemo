@@ -137,12 +137,12 @@ export function createApp() {
 
   // Lien de relance préparé pour un compte : « Bonjour David, Florio vous a préparé une démo LEMO ».
   app.get('/r/:code', async (req, res) => {
-    const r = await one('select id, code, first_name, org, draft from relances where code=$1', [String(req.params.code).toUpperCase()]);
+    const r = await one('select id, code, first_name, org, draft, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
     if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
     if (r.draft) return res.status(404).send('Cette démo est en cours de préparation.');
     if (!isPreviewBot(req) && req.query.demo !== '1') await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);
     const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(relanceText(r))}`;
-    res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: r }));
+    res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: { ...r, wa_text: r.wa_message } }));
   });
 
   // Suivi de l'entonnoir : clic sur « Continuer » (le prénom n'est pas enregistré ici).

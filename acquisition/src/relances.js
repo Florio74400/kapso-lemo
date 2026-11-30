@@ -25,7 +25,7 @@ async function uniqueCode(table) {
 
 // Message prérempli : « Hey LEMO, c'est Théo ! (ABC123) ». L'ancien format « (relance ABC123) » reste reconnu.
 export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{6})\)/;
-export const relanceText = (r) => `Hey LEMO, c'est ${r.first_name} ! (${r.code})`;
+export const relanceText = (r) => `${r.wa_message || `Hey LEMO, c'est ${r.first_name} !`} (${r.code})`;
 export async function relanceExists(code) {
   return Boolean(await one('select 1 from relances where code=$1', [String(code).toUpperCase()]));
 }
@@ -169,6 +169,7 @@ async function runScenario(phone, member, r, from) {
       await query(`update members set state='in_scenario', scenario_step=$2, followup=$3, updated_at=now() where id=$1`, [member.id, i, question]);
       return;
     }
+    if (s.kind === 'note') { await reply(phone, `_${s.text}_`); continue; }
     if (s.kind === 'buttons' && s.options?.length) await reply(phone, stepText(s), { buttons: s.options.slice(0, 3).map((t, k) => ({ id: `scn_${i}_${k}`, title: t })) });
     else await reply(phone, stepText(s));
     if (WAITS.includes(s.kind)) {
@@ -189,7 +190,7 @@ export async function receiveScenarioAnswer(msg, member) {
   const r = await one('select * from relances where id=$1', [member.relance_id]);
   const step = r?.scenario?.[member.scenario_step];
   if (!r || !step) return 'ignored:no_scenario';
-  const answers = [...(member.scenario_answers || []), { when: step.when, question: step.kind === 'followup' ? member.followup || step.text : step.text, answer: text }];
+  const answers = [...(member.scenario_answers || []), { when: step.when, kind: step.kind, question: step.kind === 'followup' ? member.followup || step.text : step.text, answer: text }];
   react(msg, answers.length === 1 ? '👍' : smileyFor(text));
   await query(`update members set scenario_answers=$2, experience=coalesce(experience, $3), updated_at=now() where id=$1`, [member.id, JSON.stringify(answers), text]);
   await pause(PAUSE_MS);
@@ -207,6 +208,23 @@ async function finishScenario(phone, member, r) {
   for (let i = 0; !code && i < 8; i++) {
     const c = newCode();
     if (!(await one('select 1 from members where invite_code=$1', [c]))) code = c;
+  }
+  if (r.outro) {
+    // Mise en situation : retour côté marque, court, puis « On en parle ? ». Pas de question d'avis.
+    await query(`update members set report=$2, invite_code=$3, state='experienced', updated_at=now() where id=$1`, [m.id, JSON.stringify(report), code]);
+    await logEvent(m.id, 'R', 'scenario_done');
+    const pick = (label) => (report.lemo_lines || []).find((l) => l.label.toLowerCase().startsWith(label));
+    const choice = answers.filter((a) => a.kind === 'buttons').at(-1);
+    await reply(phone, [
+      `*Fin de la simulation. Ce que ${r.org} a capté :*`,
+      ...[pick('ressenti'), pick('angle')].filter(Boolean).map((l) => `*${l.label} :* ${l.text}`),
+      report.quote ? `_« ${report.quote} »_` : null,
+      choice ? `*Son choix :* ${choice.answer}` : null,
+      '',
+      r.outro,
+    ].filter((x) => x !== null).join('\n'), { cta: { text: 'On en parle ?', url: `${config.publicUrl}/go/r/${code}`, footer: 'Réponse personnelle de Florio' } });
+    notifyNewFeedback({ firstName: m.first_name, org: r.org }).catch((e) => console.error('[alerte]', e.message));
+    return;
   }
   await query(`update members set report=$2, invite_code=$3, state='awaiting_demo_feedback', updated_at=now() where id=$1`, [m.id, JSON.stringify(report), code]);
   await logEvent(m.id, 'R', 'scenario_done');
@@ -250,7 +268,7 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replac
 // ---------- Côté CRM : réglage du scénario avec l'IA ----------
 const cleanSteps = (steps) => (Array.isArray(steps) ? steps : [])
   .map((s) => {
-    const kind = ['question', 'buttons', 'followup'].includes(s.kind) ? s.kind : 'message';
+    const kind = ['question', 'buttons', 'followup', 'note'].includes(s.kind) ? s.kind : 'message';
     const options = kind === 'buttons' ? (Array.isArray(s.options) ? s.options : String(s.options || '').split('|')).map((o) => clean(o, 20)).filter(Boolean).slice(0, 3) : [];
     return { when: clean(s.when, 80), kind: kind === 'buttons' && !options.length ? 'question' : kind, text: clean(s.text, 1200), options };
   })
