@@ -899,7 +899,7 @@ test('démo générique : aucun prénom ni organisation, synthèse courte, 3 per
   assert.match(synth, /\*Enquête à J\+4 :\*/);
   assert.match(synth, /\*La différence :\* à chaud/);
   assert.doesNotMatch(synth, /retrouver le mail/);
-  assert.match(outs.at(-1), /^Contactez l’un des capitaines de LEMO\.\n\[Écrire un e-mail\] .*\/go\/m\/[A-Z0-9]{6}$/);
+  assert.match(outs.at(-1), /^Pour en savoir plus, contactez l’un des capitaines de LEMO\.\n\[Écrire un e-mail\] .*\/go\/m\/[A-Z0-9]{6}$/);
   assert.ok(outs.at(-2).startsWith('*Vu par LEMO'), 'plus de message de campagne');
   const m = await one('select * from members where phone_hash=$1', [phoneHash(G)]);
   assert.equal((await one('select count(*)::int as n from campaigns where member_id=$1', [m.id])).n, 0);

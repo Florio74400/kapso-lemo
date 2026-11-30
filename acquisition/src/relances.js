@@ -140,7 +140,7 @@ export async function relanceEnding(member, phone) {
   if (!r) return;
   if (r.generic) {
     // Démo générique : pas de campagne pour l'instant, seulement le contact des capitaines.
-    await reply(phone, 'Contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}` } });
+    await reply(phone, 'Pour en savoir plus, contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}` } });
     return;
   }
   // Une campagne neuve à chaque démo terminée (une démo refaite ne reprend pas l'ancienne).
