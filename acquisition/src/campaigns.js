@@ -100,6 +100,7 @@ export async function participantDone(phone) {
 }
 export async function participantAfter(msg, r) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
+  if (!r.leader) return 'participant_after_silent'; // démo générique : plus de réponse, pour ne pas consommer de crédits
   await reply(msg.phone, T(r, `Merci, ton retour a bien été transmis à ${r.leader}. Pour découvrir LEMO à ton tour, écris « Hey LEMO ».`, `Merci, votre retour a bien été transmis à ${r.leader}. Pour découvrir LEMO à votre tour, écrivez « Hey LEMO ».`));
   return 'participant_after';
 }
@@ -148,6 +149,7 @@ export async function receiveTopic(msg, member) {
 export function forwardMessage({ leader, register, subject, code }) {
   const who = leader || 'moi';
   const link = `${config.publicUrl}/c/${code}`;
+  if (!leader) return `Bonjour, j'aimerais votre ressenti, à chaud, sur ${subject}. Je teste LEMO : deux petites questions sur WhatsApp, une minute, par écrit ou en vocal. Votre réponse me sera transmise sans votre numéro. Pour répondre : ${link}`;
   return register === 'vous'
     ? `Bonjour, c'est ${who}. J'aimerais votre ressenti, à chaud, sur ${subject}. Je teste LEMO : deux petites questions sur WhatsApp, une minute, par écrit ou en vocal. Votre réponse me sera transmise sans votre numéro. Pour répondre : ${link}`
     : `Salut, c'est ${who}. J'aimerais ton ressenti, à chaud, sur ${subject}. Je teste LEMO : deux petites questions sur WhatsApp, une minute, par écrit ou en vocal. Ta réponse me sera transmise sans ton numéro. Pour répondre : ${link}`;
@@ -188,7 +190,7 @@ export async function participantStart(msg, code) {
   if (!existing) {
     const { n } = await one(`select count(*)::int as n from campaign_responses where campaign_id=$1`, [c.id]);
     if (n >= c.invites_total) {
-      await reply(msg.phone, T(c, `Merci ! La campagne de ${c.leader} a déjà reçu toutes ses réponses.`, `Merci ! La campagne de ${c.leader} a déjà reçu toutes ses réponses.`));
+      await reply(msg.phone, `Merci ! ${c.leader ? `La campagne de ${c.leader}` : 'Cette campagne'} a déjà reçu toutes ses réponses.`);
       return 'campaign_full';
     }
     await query(`insert into campaign_responses (campaign_id, phone_hash, phone) values ($1,$2,$3)`, [c.id, hash, msg.phone]);
@@ -201,7 +203,7 @@ export async function participantStart(msg, code) {
     T(
       c,
       `Bonjour, je suis LEMO. ${c.leader} aimerait ton ressenti, à chaud. Ta réponse lui sera transmise, sans ton numéro. Écris STOP pour arrêter.`,
-      `Bonjour, je suis LEMO. ${c.leader} aimerait votre ressenti, à chaud. Votre réponse lui sera transmise, sans votre numéro. Écrivez STOP pour arrêter.`,
+      c.leader ? `Bonjour, je suis LEMO. ${c.leader} aimerait votre ressenti, à chaud. Votre réponse lui sera transmise, sans votre numéro. Écrivez STOP pour arrêter.` : 'Bonjour, je suis LEMO. On aimerait votre ressenti, à chaud. Votre réponse sera transmise à la personne qui vous a envoyé ce lien, sans votre numéro. Écrivez STOP pour arrêter.',
     ),
   );
   await pause(PAUSE_MS);
@@ -234,7 +236,7 @@ export async function participantAnswer(msg, r) {
     T(
       r,
       `Merci, ton retour est transmis à ${r.leader}. LEMO est en accès sur invitation : pour le vivre à ton tour, écris « Hey LEMO ».`,
-      `Merci, votre retour est transmis à ${r.leader}. LEMO est en accès sur invitation : pour le vivre à votre tour, écrivez « Hey LEMO ».`,
+      r.leader ? `Merci, votre retour est transmis à ${r.leader}. LEMO est en accès sur invitation : pour le vivre à votre tour, écrivez « Hey LEMO ».` : 'Merci, votre retour est transmis. Bonne journée !',
     ),
   );
   await notifyLeader(r, report);

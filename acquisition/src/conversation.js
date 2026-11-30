@@ -134,6 +134,8 @@ function acknowledge(msg) {
   showTyping(msg.waMessageId).catch((e) => console.error('[kapso] indicateur de saisie :', e.message));
 }
 
+const isGeneric = async (m) => Boolean(m?.relance_id && (await one('select generic from relances where id=$1', [m.relance_id]))?.generic);
+
 async function route(msg) {
   const hash = phoneHash(msg.phone);
   const text = (msg.body || '').trim();
@@ -149,7 +151,7 @@ async function route(msg) {
   if (onboarding.HEY_RE.test(text)) {
     // Une seule démo par personne (le fondateur peut recommencer pour ses tests)
     const done = await onboarding.memberByPhone(msg.phone);
-    if (done?.state === 'experienced' && done.invite_code && !(await campaigns.isFounder(msg.phone))) return campaigns.endOfDemo(msg, done);
+    if (done?.state === 'experienced' && done.invite_code && !(await campaigns.isFounder(msg.phone))) return (await isGeneric(done)) ? relances.genericEnd(msg, done) : campaigns.endOfDemo(msg, done);
     return onboarding.welcome(msg);
   }
   if (!STOP_RE.test(text)) {
@@ -168,7 +170,7 @@ async function route(msg) {
     const member = await onboarding.memberByPhone(msg.phone);
     if (member && (await campaigns.wantsCampaign(msg, member))) return campaigns.startCampaign(msg, member);
     // Démo terminée : message de fin fixe, plus d'IA
-    if (member?.state === 'experienced' && member.invite_code) return campaigns.endOfDemo(msg, member);
+    if (member?.state === 'experienced' && member.invite_code) return (await isGeneric(member)) ? relances.genericEnd(msg, member) : campaigns.endOfDemo(msg, member);
     const after = await campaigns.participantDone(msg.phone);
     if (after) return campaigns.participantAfter(msg, after);
   }

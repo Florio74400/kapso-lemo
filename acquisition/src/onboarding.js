@@ -153,8 +153,9 @@ export async function receiveBlindspot(msg, member) {
   }
   react(msg, smileyFor(answer)); // réponse à la relance : un sourire (ou une réaction d'écoute)
   const thin = words(member.experience) + words(answer) < THIN_WORDS;
-  const relance = member.relance_id ? await one('select org, audience, pain from relances where id=$1', [member.relance_id]) : null;
-  const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin, sector: member.sector, relance });
+  const relance = member.relance_id ? await one('select org, audience, pain, generic from relances where id=$1', [member.relance_id]) : null;
+  const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin, sector: member.sector, relance: relance?.generic ? null : relance });
+  if (relance?.generic) report.compact = true;
   report.thin = thin && Boolean(report.example);
   if (relance?.pain && report.account_link) report.account_org = relance.org;
   else report.account_link = null;
@@ -184,6 +185,14 @@ export async function receiveBlindspot(msg, member) {
 export function synthesisMessage(r) {
   const comment = String(r.survey_comment || '').replace(/^[«"\s]+|[»"\s]+$/g, '');
   const lines = (r.lemo_lines || []).filter((l) => !/^d[ée]tail/i.test(l.label)).slice(0, 3);
+  if (r.compact) {
+    // Démo générique : court et percutant.
+    return [
+      ['*Vu par LEMO, à chaud*', ...lines.map((l) => `*${l.label} :* ${l.text}`), r.quote ? `_« ${r.quote} »_` : null].filter(Boolean).join('\n'),
+      `*Enquête à J+4 :* *${r.survey_score}/10*, « ${comment} »`,
+      "*La différence :* à chaud, vous avez donné le détail qui fait basculer une expérience. À J+4, il ne reste qu'une note, sans explication, trop tard pour agir.",
+    ].join('\n\n');
+  }
   return [
     r.business_context ? `_Votre moment est personnel. Transposons-le ${r.business_context}, là où une entreprise vend l'expérience._` : null,
     ['*Vu par LEMO, à chaud*', ...lines.map((l) => `*${l.label} :* ${l.text}`), r.quote ? `_« ${r.quote} »_` : null].filter(Boolean).join('\n'),

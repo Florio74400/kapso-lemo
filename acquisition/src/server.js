@@ -11,7 +11,7 @@ import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
 import { prospectionView, homeView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
-import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft } from './relances.js';
+import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT } from './relances.js';
 import { costReport } from './costs.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
@@ -120,6 +120,13 @@ export function createApp() {
     if (m && !isPreviewBot(req)) await logEvent(m.id, m.variant, 'referent_click');
     res.redirect(302, `https://wa.me/${owner}?text=${encodeURIComponent(referentText(m?.first_name))}`);
   });
+  // « Contacter un capitaine LEMO » : ouvre un e-mail prêt (WhatsApp n'accepte que des liens https).
+  app.get(['/go/m', '/go/m/:code'], async (req, res) => {
+    const m = req.params.code ? await one('select id from members where invite_code=$1', [String(req.params.code).toUpperCase()]) : null;
+    if (m && !isPreviewBot(req)) await logEvent(m.id, 'R', 'captain_mail_click');
+    const mailto = `mailto:${CAPTAIN_EMAIL}?subject=${encodeURIComponent(CAPTAIN_SUBJECT)}`;
+    res.send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contacter LEMO</title><style>body{font-family:-apple-system,sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center;color:#1A1A1A}a{display:inline-block;margin-top:18px;background:#1A1A1A;color:#fff;padding:14px 22px;border-radius:6px;text-decoration:none}</style><div><p>Écrire à l’un des capitaines de LEMO</p><a href="${mailto}">${CAPTAIN_EMAIL}</a></div><script>location.href=${JSON.stringify(mailto)}</script>`);
+  });
   app.get('/go/c/:code', async (req, res) => {
     const c = await campaignByCode(req.params.code);
     if (!c) return res.status(404).send('Campagne introuvable');
@@ -130,6 +137,8 @@ export function createApp() {
   app.get('/c/:code', async (req, res) => {
     const c = await campaignByCode(req.params.code);
     if (!c) return res.status(404).send('Ce lien de campagne n’est plus valable.');
+    const { n } = await one('select count(*)::int as n from campaign_responses where campaign_id=$1', [c.id]);
+    if (n >= (c.invites_total || 5)) return res.status(410).send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Campagne complète</title><p style="font-family:-apple-system,sans-serif;text-align:center;margin-top:40vh">Cette campagne a reçu toutes ses réponses. Merci !</p>');
     if (!isPreviewBot(req)) await logEvent(c.member_id, trackVariant(c), 'participant_open');
     const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(participantHello(c, c.leader))}`;
     res.send(campaignPage({ campaign: c, wa, base: config.publicUrl }));
@@ -137,7 +146,7 @@ export function createApp() {
 
   // Lien de relance préparé pour un compte : « Bonjour David, Florio vous a préparé une démo LEMO ».
   app.get('/r/:code', async (req, res) => {
-    const r = await one('select id, code, first_name, org, draft, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
+    const r = await one('select id, code, first_name, org, draft, generic, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
     if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
     if (r.draft) return res.status(404).send('Cette démo est en cours de préparation.');
     if (!isPreviewBot(req) && req.query.demo !== '1') await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);

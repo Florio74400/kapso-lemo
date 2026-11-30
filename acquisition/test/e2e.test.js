@@ -878,6 +878,50 @@ test('mise en situation : page qui explique, opt-in, repères, relance LEMO, fin
   assert.equal(m.state, 'experienced', 'pas de question d’avis : terminé');
 });
 
+test('démo générique : aucun prénom ni organisation, synthèse courte, 3 personnes, e-mail capitaine, un seul message de fin', async () => {
+  await query(`insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question, generic, wa_message, landing_title)
+    values ('GENTST','Aéroport de Bordeaux','Simon','votre public','Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.','Votre campagne','un moment marquant de votre journée','Pouvez-vous me décrire un moment marquant de votre journée ?', true,
+      'Hey LEMO, je souhaite tester le fonctionnement et l’analyse', 'Vous avez reçu une invitation privée\npour une démo LEMO.')`);
+  const page = await fetch(`${base}/r/GENTST`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } }).then((x) => x.text());
+  assert.doesNotMatch(page, /Simon|Florio|Bordeaux/);
+  assert.match(page, /og:title" content="Vous avez reçu une invitation privée pour une démo LEMO\."/);
+  const G = '33600999888';
+  await say(G, 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (GENTST)');
+  const outsOf = async (phone) => (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)])).map((x) => x.body);
+  let outs = await outsOf(G);
+  assert.match(outs[0], /^Hello, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience\. Je vous ai préparé cette démo\.$/);
+  await say(G, 'Ce matin, réunion tendue avec un client, puis un vrai soulagement quand on a trouvé une solution ensemble avant midi.');
+  await say(G, 'Le moment où il a souri en disant enfin une bonne nouvelle, ça a tout changé pour la journée.');
+  outs = await outsOf(G);
+  const all = outs.join('\n');
+  assert.doesNotMatch(all, /Simon|Florio|Bordeaux/);
+  const synth = outs.find((o) => o.startsWith('*Vu par LEMO'));
+  assert.match(synth, /\*Enquête à J\+4 :\*/);
+  assert.match(synth, /\*La différence :\* à chaud/);
+  assert.doesNotMatch(synth, /retrouver le mail/);
+  assert.match(outs.at(-2), /^\*À vous d'envoyer une campagne\*\nFaites vivre la même expérience à 3 personnes maximum/);
+  assert.match(outs.at(-1), /capitaines de LEMO[\s\S]*\[Écrire un e-mail\] .*\/go\/m\/[A-Z0-9]{6}$/);
+  const mail = await fetch(`${base}/go/m/XXXXXX`).then((x) => x.text());
+  assert.match(mail, /mailto:mehdi@lemohq\.com\?subject=J%E2%80%99ai%20test%C3%A9%20LEMO%2C%20c%E2%80%99est%20g%C3%A9nial%20!/);
+  // La campagne transférée ne cite personne
+  const m = await one('select * from members where phone_hash=$1', [phoneHash(G)]);
+  const c = await one('select * from campaigns where member_id=$1', [m.id]);
+  assert.match(c.forward_message, /^Bonjour, j'aimerais votre ressenti, à chaud, sur un moment marquant de votre journée\./);
+  // 3 participants, puis le lien ne marche plus
+  for (const p of ['33611000001', '33611000002', '33611000003']) await say(p, `Hey LEMO, je réponds (campagne ${c.code})`);
+  assert.match(await lastOut('33611000001'), /Pouvez-vous me décrire/);
+  assert.equal((await fetch(`${base}/c/${c.code}`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } })).status, 410);
+  await say('33611000004', `Hey LEMO, je réponds (campagne ${c.code})`);
+  assert.match(await lastOut('33611000004'), /^Merci ! Cette campagne a déjà reçu toutes ses réponses\./);
+  // Fin : un seul message, puis silence
+  const before = (await outsOf(G)).length;
+  await say(G, 'Et ensuite ?');
+  await say(G, 'Encore une question');
+  outs = await outsOf(G);
+  assert.equal(outs.length, before + 1);
+  assert.match(outs.at(-1), /^Vous êtes arrivé au bout du test/);
+});
+
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {
   const { costMicroUsd } = await import('../src/llm.js');
   // Opus 5.5 : 4 $ / M jetons lus, 20 $ / M écrits -> 1 000 lus + 500 écrits = 0,014 $

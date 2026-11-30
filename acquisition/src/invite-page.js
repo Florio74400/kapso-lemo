@@ -18,9 +18,9 @@ export const PREVIEW_DESC = 'Une invitation privée d’un membre LEMO. Vivez la
 
 export function invitePage({ wa, waNumber = '', base, inviter, code = null, relance = null }) {
   // Relance : on connaît déjà la personne, pas besoin de lui demander son prénom.
-  const title = relance ? `${relance.first_name}, Florio vous a préparé une démo LEMO` : `${inviter} vous invite sur LEMO`;
+  const title = relance?.landing_title ? String(relance.landing_title).replace(/\s*\n\s*/g, ' ') : relance ? `${relance.first_name}, Florio vous a préparé une démo LEMO` : `${inviter} vous invite sur LEMO`;
   // JSON dans une balise script : on neutralise « < » pour qu'aucune valeur ne puisse fermer la balise.
-  const cfg = JSON.stringify({ wa, waNumber: String(waNumber), code: code || '', relance: relance ? { code: relance.code, name: relance.first_name, text: relance.wa_text || null } : null }).replace(/</g, '\\u003c');
+  const cfg = JSON.stringify({ wa, waNumber: String(waNumber), code: code || '', relance: relance ? { code: relance.code, name: relance.generic ? '' : relance.first_name, text: relance.wa_text || null } : null }).replace(/</g, '\\u003c');
   const lines = relance?.landing_lines ? String(relance.landing_lines).split('\n').map((l) => l.trim()).filter(Boolean) : [];
   return `<!doctype html>
 <html lang="fr">

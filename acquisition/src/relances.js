@@ -24,6 +24,11 @@ async function uniqueCode(table) {
 }
 
 // Message prérempli : « Hey LEMO, c'est Théo ! (ABC123) ». L'ancien format « (relance ABC123) » reste reconnu.
+// Démo générique : contact des capitaines LEMO par e-mail, campagne limitée à 3 personnes.
+export const CAPTAIN_EMAIL = 'mehdi@lemohq.com';
+export const CAPTAIN_SUBJECT = 'J’ai testé LEMO, c’est génial !';
+const GENERIC_INVITES = 3;
+
 export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{6})\)/;
 export const relanceText = (r) => `${r.wa_message || `Hey LEMO, c'est ${r.first_name} !`} (${r.code})`;
 export async function relanceExists(code) {
@@ -100,11 +105,11 @@ export async function welcomeRelance(msg, code) {
   }
   const hash = phoneHash(msg.phone);
   await query(
-    `insert into members (phone_hash, phone, first_name, track, relance_id, invites_total, state, scenario_step, scenario_answers) values ($1,$2,$3,'relance',$4,5,$5,null,'[]'::jsonb)
+    `insert into members (phone_hash, phone, first_name, track, relance_id, invites_total, state, scenario_step, scenario_answers) values ($1,$2,$3,'relance',$4,$6,$5,null,'[]'::jsonb)
      on conflict (phone_hash) do update set phone=excluded.phone, first_name=excluded.first_name, track='relance', relance_id=excluded.relance_id,
-       invites_total=greatest(members.invites_total, 5), opted_out_at=null, sector=null, state=excluded.state,
+       invites_total=excluded.invites_total, opted_out_at=null, sector=null, state=excluded.state,
        scenario_step=null, scenario_answers='[]'::jsonb, report=null, experience=null, followup=null, blindspot=null, updated_at=now()`,
-    [hash, msg.phone, r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience'],
+    [hash, msg.phone, r.generic ? null : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? GENERIC_INVITES : 5],
   );
   await query('delete from opt_outs where phone_hash=$1', [hash]);
   const m = await one('select * from members where phone_hash=$1', [hash]);
@@ -113,7 +118,11 @@ export async function welcomeRelance(msg, code) {
     await runScenario(msg.phone, m, r, 0);
     return 'scenario_welcome';
   }
-  const lines = [
+  const lines = r.generic ? [
+    "Hello, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé cette démo.",
+    "Elle se fait en deux temps : vous la vivez vous-même, puis vous la faites vivre à votre public. Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter.",
+    r.moment_question,
+  ] : [
     `Bonjour ${r.first_name}. Je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Florio vous a préparé cette démo pour ${r.org}.`,
     "Elle se fait en deux temps : vous la vivez vous-même, puis vous la faites vivre à votre public. Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter.",
     r.moment_question,
@@ -129,16 +138,28 @@ export async function welcomeRelance(msg, code) {
 export async function relanceEnding(member, phone) {
   const r = await one('select * from relances where id=$1', [member.relance_id]);
   if (!r) return;
-  let c = await one('select * from campaigns where member_id=$1 order by created_at desc limit 1', [member.id]);
+  // Une campagne neuve à chaque démo terminée (une démo refaite ne reprend pas l'ancienne).
+  let c = await one(`select * from campaigns where member_id=$1 and created_at > now() - interval '2 minutes' order by created_at desc limit 1`, [member.id]);
   if (!c) {
     const code = await uniqueCode('campaigns');
-    const forward = forwardMessage({ leader: r.first_name, register: 'vous', subject: r.campaign_subject, code });
+    const forward = forwardMessage({ leader: r.generic ? null : r.first_name, register: 'vous', subject: r.campaign_subject, code });
     c = await one(
       `insert into campaigns (code, member_id, topic, title, subject, register, question, forward_message) values ($1,$2,$3,$4,$5,'vous',$6,$7) returning *`,
       [code, member.id, `${r.org} · ${r.audience}`, r.campaign_title, r.campaign_subject, r.campaign_question, forward],
     );
   }
   await logEvent(member.id, 'R', 'campaign_created');
+  if (r.generic) {
+    const n = member.invites_total || GENERIC_INVITES;
+    await reply(
+      phone,
+      `*À vous d'envoyer une campagne*\nFaites vivre la même expérience à ${n} personnes maximum. Touchez le bouton : le message est prêt. Leurs retours arrivent ici, à chaud, sans leur numéro.`,
+      { cta: { text: 'Envoyer la campagne', url: `${config.publicUrl}/go/c/${c.code}`, footer: `${n} personnes maximum · sans leur numéro` } },
+    );
+    await pause(PAUSE_MS);
+    await reply(phone, 'Une question, un projet ? Contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}`, footer: CAPTAIN_EMAIL } });
+    return;
+  }
   await reply(
     phone,
     `*À vous de le faire vivre*\nNous avons préparé une campagne pour ${r.org}.\n*Pour :* ${r.audience}\n*Sujet :* ${c.title}\n*La question :* « ${c.question} »${r.campaign_pitch ? `\n\n${r.campaign_pitch}` : ''}\n\nTouchez le bouton et choisissez une ou plusieurs personnes, ${member.invites_total || 5} au maximum : le message est prêt. Les premiers retours arrivent en quelques minutes, ici, sans leur numéro.`,
@@ -371,4 +392,14 @@ export async function validateDraft(id) {
   if (!(r.scenario || []).some((s) => WAITS.includes(s.kind))) throw new Error('Le parcours doit contenir au moins une question.');
   await query(`update relances set draft=false, mode='scenario', scenario_ready=true, persona=coalesce(persona, $2), updated_at=now() where id=$1`, [r.id, `l’assistant de ${r.org}`]);
   return one('select * from relances where id=$1', [r.id]);
+}
+
+// Démo générique terminée : un seul message de fin, puis plus aucune réponse (chaque message envoyé coûte).
+export async function genericEnd(msg, member) {
+  if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
+  const shown = await one(`select 1 from ab_events where member_id=$1 and kind='limit_shown' limit 1`, [member.id]);
+  if (shown) return 'demo_finished_silent';
+  await logEvent(member.id, 'R', 'limit_shown');
+  await reply(msg.phone, 'Vous êtes arrivé au bout du test : vous ne pouvez plus écrire de messages ici. Pour aller plus loin, contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}`, footer: CAPTAIN_EMAIL } });
+  return 'demo_finished';
 }
