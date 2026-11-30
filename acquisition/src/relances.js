@@ -397,7 +397,9 @@ export async function validateDraft(id) {
 // Démo générique terminée : un seul message de fin, puis plus aucune réponse (chaque message envoyé coûte).
 export async function genericEnd(msg, member) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
-  const shown = await one(`select 1 from ab_events where member_id=$1 and kind='limit_shown' limit 1`, [member.id]);
+  // Une seule fois par démo (une démo refaite, par exemple pour un test, réaffiche le message).
+  const shown = await one(`select 1 from ab_events where member_id=$1 and kind='limit_shown'
+    and created_at >= coalesce((select max(created_at) from ab_events where member_id=$1 and kind='relance_start'), 'epoch') limit 1`, [member.id]);
   if (shown) return 'demo_finished_silent';
   await logEvent(member.id, 'R', 'limit_shown');
   await reply(msg.phone, 'Vous êtes arrivé au bout du test : vous ne pouvez plus écrire de messages ici. Pour aller plus loin, contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}`, footer: CAPTAIN_EMAIL } });
