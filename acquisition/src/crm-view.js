@@ -292,8 +292,10 @@ const funnelHtml = (title, steps) => {
 };
 
 // Homepage : ce qui demande votre attention aujourd'hui, tous circuits confondus.
-export function homeView({ company, stats, members, todo }) {
-  const body = `<div class="head"><div><h1>Homepage</h1><p class="sub">Ce qui demande votre attention aujourd’hui, prospection et relances réunies.</p></div></div>
+export function homeView({ company, stats, members, todo, inviteUrl = '' }) {
+  const body = `<div class="head"><div><h1>Homepage</h1><p class="sub">Ce qui demande votre attention aujourd’hui, prospection et relances réunies.</p></div>
+      ${inviteUrl ? `<button class="ghost" type="button" id="copy" data-url="${esc(inviteUrl)}">${icon('link', 16)} Copier mon lien d’invitation</button>` : ''}</div>
+    ${inviteUrl ? `<p class="note" style="margin-top:8px">Votre lien d’invitation : <a href="${esc(inviteUrl)}" target="_blank" rel="noopener">${esc(inviteUrl.replace(/^https?:\/\//, ''))}</a></p>` : ''}
     <section class="stats">
       <div class="card stat"><div class="label">À recontacter</div><div class="value">${stats.todo}</div><div class="hint">démos terminées, pas encore contactées</div></div>
       <div class="card stat"><div class="label">Démos terminées</div><div class="value">${stats.prospection_done + stats.relance_done}</div><div class="hint">${stats.prospection_done} en prospection · ${stats.relance_done} en relance</div></div>
@@ -317,6 +319,7 @@ export function prospectionView({ company, funnel, sectors, members, counts, fil
         <div><h1>Prospection</h1><p class="sub">Votre lien d’invitation, la démo, puis la campagne que chacun envoie à son public.</p></div>
         <button class="ghost" type="button" id="copy" data-url="${esc(inviteUrl)}">${icon('link', 16)} Copier mon lien d’invitation</button>
       </div>
+      <p class="note" style="margin-top:8px">Votre lien d’invitation : <a href="${esc(inviteUrl)}" target="_blank" rel="noopener">${esc(inviteUrl.replace(/^https?:\/\//, ''))}</a></p>
       <section class="stats">
         <div class="card stat"><div class="label">À recontacter</div><div class="value">${counts.todo}</div><div class="hint">démos terminées, pas encore contactées</div></div>
         <div class="card stat"><div class="label">Démos terminées</div><div class="value">${funnel.reported}</div><div class="hint">sur ${funnel.hey} arrivés sur WhatsApp</div></div>

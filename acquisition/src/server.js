@@ -11,6 +11,7 @@ import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
 import { prospectionView, homeView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
+const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/LEMO
 import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT } from './relances.js';
 import { costReport } from './costs.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
@@ -354,9 +355,19 @@ export function createApp() {
       (select count(*)::int from campaign_responses where state='done') as answers,
       (select count(distinct member_id)::int from ab_events where kind='referent_click') as asked_lemo`);
     const members = await loadMembers(`m.report is not null and m.contacted_at is null and m.opted_out_at is null`, 50);
-    res.send(homeView({ company: req.company, stats, members, todo: await todoCount() }));
+    res.send(homeView({ company: req.company, stats, members, todo: await todoCount(), inviteUrl: await mainInviteUrl(req) }));
   });
   app.get('/early-adopters', auth, (req, res) => res.redirect(301, `/prospection${req.query.f ? `?f=${encodeURIComponent(req.query.f)}` : ''}`));
+
+  // Lien d'invitation à copier : la démo générique /r/LEMO si elle existe, sinon le lien personnel du fondateur
+  // (ses invités lui sont rattachés), sinon le lien général.
+  async function mainInviteUrl(req) {
+    const generic = await one(`select code from relances where code=$1 and not draft`, [MAIN_INVITE_CODE]);
+    if (generic) return `${config.publicUrl}/r/${generic.code}`;
+    const owner = (req.company.owner_phones || [])[0];
+    const me = owner ? await one('select invite_code from members where phone_hash=$1', [phoneHash(owner)]) : null;
+    return `${config.publicUrl}/i${me?.invite_code ? `/${me.invite_code}` : ''}`;
+  }
 
   // Prospection : lien d'invitation -> secteur -> démo -> campagne (option B) -> retours.
   app.get('/prospection', auth, async (req, res) => {
@@ -374,10 +385,7 @@ export function createApp() {
     const sectors = Object.fromEntries((await query(`select coalesce(sector,'aucun') as s, count(*)::int as n from members where track='prospection' group by 1`)).map((r) => [r.s, r.n]));
     const counts = await one(`select ${Object.entries(MEMBER_FILTERS).map(([k, w]) => `count(*) filter (where ${w})::int as ${k}`).join(', ')} from members m`);
     const members = await loadMembers(MEMBER_FILTERS[filter]);
-    // Lien à copier : le lien personnel du fondateur s'il a fait le parcours (ses invités lui sont rattachés), sinon le lien général.
-    const owner = (req.company.owner_phones || [])[0];
-    const me = owner ? await one('select invite_code from members where phone_hash=$1', [phoneHash(owner)]) : null;
-    const inviteUrl = `${config.publicUrl}/i${me?.invite_code ? `/${me.invite_code}` : ''}`;
+    const inviteUrl = await mainInviteUrl(req);
     res.send(prospectionView({ company: req.company, funnel, sectors, members, counts, filter, inviteUrl }));
   });
   // Ajouter des invitations à une personne (+1, +5). On reste en nombre limité : 100 au plus.

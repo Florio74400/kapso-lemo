@@ -905,8 +905,12 @@ test('démo générique : aucun prénom ni organisation, synthèse courte, 3 per
   assert.equal((await one('select count(*)::int as n from campaigns where member_id=$1', [m.id])).n, 0);
   const mail = await fetch(`${base}/go/m/XXXXXX`).then((x) => x.text());
   assert.match(mail, /mailto:mehdi@lemohq\.com\?subject=J%E2%80%99ai%20test%C3%A9%20LEMO%2C%20c%E2%80%99est%20g%C3%A9nial%20!/);
+  // Le lien d'invitation du CRM est la démo générique /r/LEMO
+  await query(`update relances set code='LEMO' where code='GENTST'`);
+  const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  for (const path of ['/', '/prospection']) assert.match(await fetch(`${base}${path}`, { headers: { cookie: ck } }).then((x) => x.text()), /data-url="[^"]*\/r\/LEMO"/);
   // Code court de 4 lettres
-  await query(`update relances set code='LEMQ' where code='GENTST'`);
+  await query(`update relances set code='LEMQ' where code='LEMO'`);
   await say('33600999777', 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (LEMQ)');
   assert.match((await outsOf('33600999777'))[0], /^Hello, je suis LEMO/);
   // Fin : un seul message, puis silence
