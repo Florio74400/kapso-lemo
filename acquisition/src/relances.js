@@ -29,7 +29,7 @@ export const CAPTAIN_EMAIL = 'mehdi@lemohq.com';
 export const CAPTAIN_SUBJECT = 'J’ai testé LEMO, c’est génial !';
 const GENERIC_INVITES = 3;
 
-export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{6})\)/;
+export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{4,6})\)/;
 export const relanceText = (r) => `${r.wa_message || `Hey LEMO, c'est ${r.first_name} !`} (${r.code})`;
 export async function relanceExists(code) {
   return Boolean(await one('select 1 from relances where code=$1', [String(code).toUpperCase()]));

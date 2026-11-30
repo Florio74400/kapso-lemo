@@ -905,6 +905,10 @@ test('démo générique : aucun prénom ni organisation, synthèse courte, 3 per
   assert.equal((await one('select count(*)::int as n from campaigns where member_id=$1', [m.id])).n, 0);
   const mail = await fetch(`${base}/go/m/XXXXXX`).then((x) => x.text());
   assert.match(mail, /mailto:mehdi@lemohq\.com\?subject=J%E2%80%99ai%20test%C3%A9%20LEMO%2C%20c%E2%80%99est%20g%C3%A9nial%20!/);
+  // Code court de 4 lettres
+  await query(`update relances set code='LEMQ' where code='GENTST'`);
+  await say('33600999777', 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (LEMQ)');
+  assert.match((await outsOf('33600999777'))[0], /^Hello, je suis LEMO/);
   // Fin : un seul message, puis silence
   const before = (await outsOf(G)).length;
   await say(G, 'Et ensuite ?');
