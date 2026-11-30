@@ -10,8 +10,8 @@ import { buildReport } from './report.js';
 import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
-import { prospectionView, homeView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView } from './crm-view.js';
-import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText } from './relances.js';
+import { prospectionView, homeView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
+import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft } from './relances.js';
 import { costReport } from './costs.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
@@ -137,8 +137,9 @@ export function createApp() {
 
   // Lien de relance préparé pour un compte : « Bonjour David, Florio vous a préparé une démo LEMO ».
   app.get('/r/:code', async (req, res) => {
-    const r = await one('select id, code, first_name, org from relances where code=$1', [String(req.params.code).toUpperCase()]);
+    const r = await one('select id, code, first_name, org, draft from relances where code=$1', [String(req.params.code).toUpperCase()]);
     if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
+    if (r.draft) return res.status(404).send('Cette démo est en cours de préparation.');
     if (!isPreviewBot(req) && req.query.demo !== '1') await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);
     const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(relanceText(r))}`;
     res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: r }));
@@ -391,6 +392,38 @@ export function createApp() {
     const r = await one('select * from relances where id::text=$1', [req.params.id]);
     if (!r) return res.redirect('/relances');
     res.send(relanceFormView({ company: req.company, r, todo: await todoCount() }));
+  });
+  // Atelier : la démo construite en conversation avec l'IA
+  app.post('/relances/atelier', auth, async (req, res) => {
+    const r = await newDraft();
+    res.redirect(303, `/relances/${r.id}/atelier`);
+  });
+  const atelier = async (req, res, r, error = '') => res.status(error ? 400 : 200).send(atelierView({ company: req.company, r, todo: await todoCount(), error, base: config.publicUrl, invite: relanceInvite }));
+  app.get('/relances/:id/atelier', auth, async (req, res) => {
+    const r = await one('select * from relances where id::text=$1', [req.params.id]);
+    if (!r) return res.redirect('/relances');
+    await atelier(req, res, r);
+  });
+  app.post('/relances/:id/atelier', auth, async (req, res) => {
+    try {
+      const { relance } = await studioTurn(req.params.id, req.body.message);
+      res.redirect(303, `/relances/${relance.id}/atelier`);
+    } catch (err) {
+      console.error('[atelier]', err.message);
+      const r = await one('select * from relances where id::text=$1', [req.params.id]);
+      if (!r) return res.redirect('/relances');
+      await atelier(req, res, r, 'L’IA n’a pas pu répondre. Réessayez dans un instant.');
+    }
+  });
+  app.post('/relances/:id/atelier/valider', auth, async (req, res) => {
+    try {
+      const r = await validateDraft(req.params.id);
+      res.redirect(303, `/relances/${r.id}/atelier`);
+    } catch (err) {
+      const r = await one('select * from relances where id::text=$1', [req.params.id]);
+      if (!r) return res.redirect('/relances');
+      await atelier(req, res, r, err.message);
+    }
   });
   app.post('/relances/assist', auth, async (req, res) => {
     const id = req.body.id || null;

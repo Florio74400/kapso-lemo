@@ -67,7 +67,7 @@ function purposeOf(schema) {
     [BlindSpotQuestion, 'Relance angle mort'], [ExperienceReport, 'Analyse de la démo'], [CampaignDraft, 'Rédaction de campagne'],
     [CampaignResponse, 'Analyse d’un retour participant'], [RelanceDraft, 'Fiche de relance'],
     [ScenarioDraft, 'Scénario sur mesure'], [ScenarioReport, 'Analyse d’un scénario'],
-    [RelanceFill, 'Remplissage d’une fiche'],
+    [RelanceFill, 'Remplissage d’une fiche'], [RelanceStudio, 'Atelier de démo'],
   ]);
   return names.get(schema) || 'Autre';
 }
@@ -354,7 +354,7 @@ const accountHint = (account, participant = false) => account?.pain
   ? `\nEnjeu de ${account.org}, connu du fondateur (ne le cite jamais, ne dis jamais que tu le connais) : ${account.pain}\nSi le récit s'y prête, oriente la relance vers un détail concret qui éclaire cet enjeu${participant ? ' (la personne répond à une campagne de ' + account.org + ')' : ''}. Sinon, ignore-le et suis le récit.`
   : '';
 
-export async function blindSpotQuestion({ experience, firstName, register = 'vous', account = null, participant = false }) {
+export async function blindSpotQuestion({ experience, firstName, register = 'vous', account = null, participant = false, instruction = '' }) {
   if (llmMode() === 'simulated') {
     return { question: register === 'vous' ? "À quel instant précis votre ressenti a-t-il basculé ? Racontez ce qui s'est passé juste avant, même un détail." : "À quel instant précis ça a basculé ? Raconte-moi ce qui s'est passé juste avant, même un détail qui te paraît anodin." };
   }
@@ -365,7 +365,7 @@ export async function blindSpotQuestion({ experience, firstName, register = 'vou
 - Récit riche : creuse UN point précis de son récit. Par exemple l'instant exact où le ressenti a basculé, un détail concret (un geste, une phrase, une attente, un lieu), ce qu'elle espérait sans le dire, ce que ça a changé pour la suite de sa journée.
 - Récit vague ou très court : ne demande pas « peux-tu développer ». Pose une question précise et concrète sur un aspect typique de ce genre de moment (l'accueil, l'attente, une personne, l'ambiance, ce qui a fait la différence), qui donne envie de raconter.
 À éviter : « Comment t'es-tu senti ? », « Peux-tu en dire plus ? », toute question fermée (oui/non) ou à note.
-Une question, ou deux très courtes liées. 30 mots maximum. ${register === 'vous' ? 'Vouvoiement' : 'Tutoiement'}, ton chaleureux et sobre, sans emoji, sans tiret long (—) ni moyen (–).${accountHint(account, participant)}
+Une question, ou deux très courtes liées. 30 mots maximum. ${register === 'vous' ? 'Vouvoiement' : 'Tutoiement'}, ton chaleureux et sobre, sans emoji, sans tiret long (—) ni moyen (–).${accountHint(account, participant)}${instruction ? `\nConsigne du fondateur pour cette relance (prioritaire) : ${instruction}` : ''}
 ${GROUNDING}`,
     `<recit>${experience}</recit>`,
   );
@@ -522,8 +522,9 @@ ${GROUNDING}`,
 // Dans la démo, le temps est accéléré : chaque étape arrive dès la réponse précédente, avec son moment en italique.
 const ScenarioStep = z.object({
   when: z.string().describe('Le moment de l’expérience, en quelques mots, affiché en italique. Ex : « 15 minutes avant le début », « À 20 minutes de la fin », « Le lendemain matin ». Vide pour un message hors chronologie.'),
-  kind: z.enum(['message', 'question']).describe('« message » : envoyé sans attendre de réponse (accueil, cadre, dernières infos). « question » : LEMO attend la réponse avant de continuer.'),
-  text: z.string().describe('Le texte WhatsApp exact, vouvoiement, 70 mots maximum, sans emoji, sans tiret long ni moyen. *gras* WhatsApp autorisé avec parcimonie.'),
+  kind: z.enum(['message', 'question', 'buttons', 'followup']).describe('« message » : envoyé sans attendre (accueil, cadre, infos). « question » : question ouverte, LEMO attend la réponse. « buttons » : question avec 2 ou 3 boutons de réponse, LEMO attend le choix. « followup » : relance écrite EN DIRECT par LEMO sur la réponse précédente (ex : creuser l’émotion) ; text = la consigne pour LEMO, pas le message.'),
+  text: z.string().describe('Le texte WhatsApp exact (ou, pour « followup », la consigne de relance), vouvoiement, 70 mots maximum, sans emoji, sans tiret long ni moyen. *gras* WhatsApp autorisé avec parcimonie.'),
+  options: z.array(z.string()).describe('Seulement pour « buttons » : 2 ou 3 réponses, 20 caractères maximum chacune. Vide sinon.'),
 });
 export const ScenarioDraft = z.object({
   persona: z.string().describe('Le nom de l’assistant qui parle, avec article. Ex : « l’assistant de la Plenitude Arena ».'),
@@ -538,11 +539,11 @@ export async function scenarioDraft({ org, firstName, role, audience, pain, brie
     return {
       persona: p,
       steps: [
-        { when: '', kind: 'message', text: `Bonjour ${firstName}, je suis ${p}. Vous êtes dans la boucle WhatsApp de la soirée : en ouvrant ce lien, vous avez accepté de la vivre à fond et de partager votre ressenti, pendant et après.` },
-        { when: '', kind: 'message', text: `_Pour la démo, imaginez que vous êtes ${audience.replace(/^(les|des|vos) /, 'un de ')}. Le temps est accéléré : chaque étape arrive dès votre réponse._` },
-        { when: 'Quelques minutes avant le début', kind: 'message', text: 'Les dernières infos de la soirée : installez-vous, le spectacle commence bientôt. Je reste ici si vous avez besoin de quoi que ce soit.' },
-        { when: 'À 20 minutes de la fin', kind: 'question', text: 'Comment se passe votre soirée jusqu’ici ? Un moment, un détail, en bien ou en moins bien.' },
-        { when: 'Le lendemain matin', kind: 'question', text: 'Avec un peu de recul, que retenez-vous de cette soirée, et qu’est-ce qui aurait pu la rendre parfaite ?' },
+        { when: '', kind: 'message', options: [], text: `Bonjour ${firstName}, je suis ${p}. Vous êtes dans la boucle WhatsApp de la soirée : en ouvrant ce lien, vous avez accepté de la vivre à fond et de partager votre ressenti, pendant et après.` },
+        { when: '', kind: 'message', options: [], text: `_Pour la démo, imaginez que vous êtes ${String(audience || 'notre public').replace(/^(les|des|vos) /, 'un de ')}. Le temps est accéléré : chaque étape arrive dès votre réponse._` },
+        { when: 'Quelques minutes avant le début', kind: 'message', options: [], text: 'Les dernières infos de la soirée : installez-vous, le spectacle commence bientôt. Je reste ici si vous avez besoin de quoi que ce soit.' },
+        { when: 'À 20 minutes de la fin', kind: 'question', options: [], text: 'Comment se passe votre soirée jusqu’ici ? Un moment, un détail, en bien ou en moins bien.' },
+        { when: 'Le lendemain matin', kind: 'question', options: [], text: 'Avec un peu de recul, que retenez-vous de cette soirée, et qu’est-ce qui aurait pu la rendre parfaite ?' },
       ],
       questions: brief ? [] : ['Quel événement voulez-vous simuler, et qui envoie le lien à l’invité ?'],
       note: instruction ? `Consigne appliquée : ${instruction}` : 'Première version proposée.',
@@ -648,6 +649,60 @@ Remplis toute la fiche. Règles :
 - Tout au vouvoiement, concret, sans jargon, sans emoji, sans tiret long (—) ni moyen (–). Français simple.
 ${GROUNDING}`,
     `<fiche_actuelle>${JSON.stringify(current)}</fiche_actuelle>\n<notes_du_fondateur>${notes}</notes_du_fondateur>`,
+    'medium',
+  );
+}
+
+// ================= Atelier : construire une démo sur mesure en conversation avec le fondateur =================
+const FicheUpdate = z.object({
+  org: z.string().nullable(), first_name: z.string().nullable(), role: z.string().nullable(),
+  phone: z.string().nullable().describe('Chiffres seuls, format international (ex : 33612345678).'),
+  audience: z.string().nullable().describe('Son public, avec article, au pluriel.'),
+  pain: z.string().nullable().describe('Sa douleur, formulée comme on pourrait la lui dire en face.'),
+  context: z.string().nullable().describe('Notes internes (montants, historique, précautions).'),
+  persona: z.string().nullable().describe('Qui parle dans la démo, avec article (ex : « l’assistant de l’aéroport de Bordeaux »).'),
+}).describe('Chaque champ : la nouvelle valeur, ou null s’il ne change pas.');
+
+export const RelanceStudio = z.object({
+  reply: z.string().describe('Ta réponse au fondateur, vouvoiement, 60 mots maximum : ce que tu as construit ou changé en une phrase, puis au plus 2 questions précises sur ce qui manque vraiment. Pas de liste longue.'),
+  fiche: FicheUpdate,
+  steps: z.array(ScenarioStep).nullable().describe('Le parcours COMPLET mis à jour, ou null s’il ne change pas.'),
+});
+
+export async function relanceStudio({ fiche, steps = [], history = [], message }) {
+  if (llmMode() === 'simulated') {
+    const org = fiche.org && fiche.org !== 'Nouvelle démo' ? null : message.match(/\b(?:chez|pour)\s+(l[’']\s?)?([A-ZÀ-Ý][\wÀ-ÿ'’-]*(?:\s+(?:de\s+)?[A-ZÀ-Ý][\wÀ-ÿ'’-]*)*)/)?.[0]?.replace(/^(chez|pour)\s+/, '') || null;
+    const first = fiche.first_name ? null : message.match(/\b([A-ZÀ-Ý][a-zà-ÿ-]+),/)?.[1] || null;
+    const next = [...steps];
+    if (!next.length) next.push({ when: '', kind: 'message', options: [], text: `Bonjour, je suis l’assistant de ${org || fiche.org}. Bienvenue dans la boucle WhatsApp.` }, { when: 'Pendant', kind: 'question', options: [], text: 'Comment se passe votre expérience jusqu’ici ?' });
+    if (/bouton/i.test(message)) next.push({ when: '', kind: 'buttons', options: ['Très bien', 'Moyen', 'Pas terrible'], text: 'En un mot, votre ressenti ?' });
+    if (/relance/i.test(message)) next.push({ when: '', kind: 'followup', options: [], text: 'Creuser l’émotion ressentie à ce moment.' });
+    const missing = [!(fiche.audience) && 'Qui est son public ?', !(fiche.pain) && 'Quelle est sa douleur principale ?'].filter(Boolean);
+    return {
+      reply: `Parcours mis à jour (${next.length} étapes).${missing.length ? ' ' + missing.join(' ') : ''}`,
+      fiche: { org, first_name: first, role: null, phone: message.match(/\b0(\d[\d ]{8,12}\d)\b/)?.[0]?.replace(/\D/g, '').replace(/^0/, '33') || null, audience: /public|supporters|passagers|invités|voyageurs/i.test(message) && !fiche.audience ? 'les passagers' : null, pain: /douleur|problème/i.test(message) ? message.slice(0, 300) : null, context: null, persona: org ? `l’assistant de ${org}` : null },
+      steps: next,
+    };
+  }
+  return structured(
+    RelanceStudio,
+    `Tu es l'assistant du fondateur de LEMO (moteur d'analyse émotionnelle en temps réel par WhatsApp). Juste après un rendez-vous, il te dicte en vrac comment il veut faire vivre une démo sur mesure à son prospect. Tu construis avec lui, en conversation, la fiche et le parcours WhatsApp.
+Le principe de la démo : le prospect vit lui-même, sur WhatsApp, l'expérience qu'aurait SON public, guidé par l'assistant de sa marque (persona). Le temps est accéléré : chaque étape arrive dès sa réponse.
+Les briques du parcours :
+- message : envoyé sans attendre (accueil dans la boucle WhatsApp avec accord pour vivre l'expérience et partager son ressenti, cadre de la démo en italique « _imaginez que vous êtes…_ », dernières infos).
+- question : question ouverte, LEMO attend la réponse.
+- buttons : question avec 2 ou 3 boutons (20 caractères maximum chacun), LEMO attend le choix.
+- followup : relance écrite EN DIRECT par LEMO sur la réponse précédente ; text = la consigne (ex : « creuser l'émotion ressentie au moment du but »). Toujours placée après une question ou des boutons.
+- when : le moment de l'expérience affiché en italique (« 15 minutes avant l'embarquement », « Le lendemain »), ou vide.
+La fin est automatique, ne l'ajoute pas : « Ce que <organisation> aurait capté », puis l'avis du prospect sur la démo, puis le bouton « Contacter LEMO ».
+Règles :
+- Suis EXACTEMENT la structure qu'il dicte (ordre, nombre de relances, boutons). S'il ne donne pas de structure, propose : accueil, cadre, infos juste avant, question à chaud, relance, question le lendemain.
+- Construis une première version dès le premier message, même incomplète. Puis, à chaque message, applique ses changements et renvoie le parcours complet.
+- N'invente AUCUN fait (noms, horaires, services, chiffres, numéro) : sans information, reste général et pose la question. Au plus 2 questions par réponse, seulement celles qui changent la démo.
+- Sépare ce qu'on peut dire au prospect en face (pain) de l'interne (context).
+- Messages WhatsApp : vouvoiement, concrets, courts, sans emoji, sans tiret long (—) ni moyen (–). Français simple.
+${GROUNDING}`,
+    `<fiche_actuelle>${JSON.stringify(fiche)}</fiche_actuelle>\n<parcours_actuel>${JSON.stringify(steps)}</parcours_actuel>\n<conversation>${history.slice(-16).map((h) => `${h.role === 'me' ? 'Fondateur' : 'Toi'} : ${h.text}`).join('\n')}</conversation>\n<nouveau_message_du_fondateur>${message}</nouveau_message_du_fondateur>`,
     'medium',
   );
 }

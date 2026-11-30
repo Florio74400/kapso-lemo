@@ -789,6 +789,60 @@ test('assistant : une fiche de relance entière (et son scénario) à partir de 
   assert.equal(r2.code, r.code);
 });
 
+test('atelier : démo construite en conversation avec l’IA, boutons et relance LEMO, puis lien', async () => {
+  const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  const post = (path, body = {}) => fetch(`${base}${path}`, { method: 'POST', redirect: 'manual', headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
+  const list0 = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
+  assert.match(list0, /Créer avec l’IA/);
+  const created = await post('/relances/atelier');
+  assert.equal(created.status, 303);
+  const url = created.headers.get('location');
+  const id = url.split('/')[2];
+  let page = await fetch(`${base}${url}`, { headers: { cookie } }).then((x) => x.text());
+  assert.match(page, /Racontez-moi le rendez-vous/);
+  const draft = await one('select * from relances where id=$1', [id]);
+  assert.equal(draft.draft, true);
+  // Brouillon : le lien ne lance rien
+  assert.equal((await fetch(`${base}/r/${draft.code}`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } })).status, 404);
+
+  // Validation refusée tant qu'il manque l'essentiel
+  await post(`/relances/${id}/atelier`, { message: 'Rendez-vous avec Julie, pour Aéroport de Bordeaux, 06 11 22 33 44. Sa douleur : en cas de retard, personne ne dit rien. Ajoute deux boutons puis une relance.' });
+  page = await post(`/relances/${id}/atelier/valider`).then((x) => x.text());
+  assert.match(page, /Il manque son public/);
+  await post(`/relances/${id}/atelier`, { message: 'Son public : les passagers.' });
+  let r = await one('select * from relances where id=$1', [id]);
+  assert.equal(r.org, 'Aéroport de Bordeaux');
+  assert.equal(r.first_name, 'Julie');
+  assert.equal(r.phone, '33611223344');
+  assert.ok(r.chat.length >= 5, 'la conversation est gardée');
+  assert.ok(r.scenario.some((s) => s.kind === 'buttons' && s.options.length === 3));
+  assert.ok(r.scenario.some((s) => s.kind === 'followup'));
+  const ok = await post(`/relances/${id}/atelier/valider`);
+  assert.equal(ok.status, 303);
+  page = await fetch(`${base}${url}`, { headers: { cookie } }).then((x) => x.text());
+  assert.match(page, /La démo est prête/);
+  assert.match(page, /wa\.me\/33611223344\?text=Bonjour%20Julie%2C%20suite%20%C3%A0%20notre%20%C3%A9change/);
+
+  // WhatsApp : question, boutons, relance écrite en direct, fin automatique
+  const J = '33611223344';
+  r = await one('select * from relances where id=$1', [id]);
+  await say(J, `Hey LEMO, c'est Julie ! (${r.code})`);
+  await say(J, 'Embarquement fluide mais aucune info sur le retard.');
+  let out = await query(`select kind, body from messages where phone_hash=$1 and direction='out' order by seq desc limit 1`, [phoneHash(J)]);
+  assert.equal(out[0].kind, 'interactive', 'les boutons sont envoyés');
+  await say(J, 'Moyen');
+  const m = await one('select * from members where phone_hash=$1', [phoneHash(J)]);
+  assert.equal(r.scenario[m.scenario_step].kind, 'followup');
+  assert.ok(m.followup && (await lastOut(J)).endsWith(m.followup), 'relance écrite par LEMO');
+  await say(J, 'De la frustration, on se sent oubliés.');
+  const outs = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(J)])).map((x) => x.body);
+  assert.match(outs.at(-2), /^\*Ce que Aéroport de Bordeaux aurait capté\*/);
+  assert.match(outs.at(-1), /^\*Et vous, Julie \?\*/);
+  const m2 = await one('select scenario_answers from members where phone_hash=$1', [phoneHash(J)]);
+  assert.equal(m2.scenario_answers.length, 3);
+  assert.equal(m2.scenario_answers[2].question, m.followup);
+});
+
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {
   const { costMicroUsd } = await import('../src/llm.js');
   // Opus 5.5 : 4 $ / M jetons lus, 20 $ / M écrits -> 1 000 lus + 500 écrits = 0,014 $

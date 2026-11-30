@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { query, one } from './db.js';
 import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from './conversation.js';
-import { relanceDraft, scenarioDraft, scenarioReport, relanceFill } from './llm.js';
+import { relanceDraft, scenarioDraft, scenarioReport, relanceFill, relanceStudio, blindSpotQuestion } from './llm.js';
 import { notifyNewFeedback } from './notify.js';
 import { forwardMessage, logEvent } from './campaigns.js';
 
@@ -68,6 +68,7 @@ export async function saveRelance(input, id = null) {
 
 // Message prêt pour envoyer le lien depuis le WhatsApp du fondateur.
 export function relanceInvite(r) {
+  if (r.mode === 'scenario') return `Bonjour ${r.first_name}, suite à notre échange, j'ai préparé pour ${r.org} une démo LEMO sur WhatsApp : vous vivez en deux minutes ce que vivraient ${r.audience}. Voici votre lien : ${config.publicUrl}/r/${r.code}`;
   return `Bonjour ${r.first_name}, j'ai préparé pour ${r.org} une démo LEMO de deux minutes, directement sur WhatsApp. Vous la vivez vous-même, puis vous la faites vivre à votre public (${r.audience}). Voici votre lien : ${config.publicUrl}/r/${r.code}`;
 }
 
@@ -92,8 +93,12 @@ export async function welcomeRelance(msg, code) {
     await reply(msg.phone, "Ce lien de démo n'est plus valable. Florio vous en enverra un nouveau.");
     return 'relance_unknown';
   }
-  const hash = phoneHash(msg.phone);
   const scenario = isScenario(r);
+  if (r.draft || (!scenario && !r.moment_question)) {
+    await reply(msg.phone, "Cette démo est en cours de préparation. Florio vous renvoie le lien dès qu'elle est prête.");
+    return 'relance_draft';
+  }
+  const hash = phoneHash(msg.phone);
   await query(
     `insert into members (phone_hash, phone, first_name, track, relance_id, invites_total, state, scenario_step, scenario_answers) values ($1,$2,$3,'relance',$4,5,$5,null,'[]'::jsonb)
      on conflict (phone_hash) do update set phone=excluded.phone, first_name=excluded.first_name, track='relance', relance_id=excluded.relance_id,
@@ -145,16 +150,28 @@ export async function relanceEnding(member, phone) {
 // Ex. Plenitude Arena : Théo est un invité VIP ; l'assistant de l'Arena l'accueille, donne les dernières infos,
 // pose une question à 20 minutes de la fin, puis le lendemain. Temps accéléré : chaque étape suit sa réponse.
 // Ensuite : ce que la marque aurait capté, son avis sur la démo, et « Contacter LEMO ».
-export const isScenario = (r) => r?.mode === 'scenario' && r.scenario_ready && Array.isArray(r.scenario) && r.scenario.some((s) => s.kind === 'question');
+const WAITS = ['question', 'buttons', 'followup'];
+export const isScenario = (r) => r?.mode === 'scenario' && r.scenario_ready && !r.draft && Array.isArray(r.scenario) && r.scenario.some((s) => WAITS.includes(s.kind));
 const stepText = (s) => `${s.when ? `_${s.when}_\n` : ''}${s.text}`;
 
 // Envoie les messages à partir de « from » jusqu'à la prochaine question (incluse), puis attend la réponse.
 async function runScenario(phone, member, r, from) {
   const steps = r.scenario;
   for (let i = from; i < steps.length; i++) {
-    if (i > from) await pause(PAUSE_MS * (steps[i].when ? 2 : 1));
-    await reply(phone, stepText(steps[i]));
-    if (steps[i].kind === 'question') {
+    const s = steps[i];
+    if (i > from) await pause(PAUSE_MS * (s.when ? 2 : 1));
+    if (s.kind === 'followup') {
+      // Relance écrite en direct par LEMO sur la dernière réponse, selon la consigne du fondateur.
+      const last = (member.scenario_answers || []).at(-1);
+      if (!last) continue;
+      const { question } = await blindSpotQuestion({ experience: last.answer, firstName: member.first_name, register: 'vous', account: r.pain ? { org: r.org, pain: r.pain } : null, instruction: s.text });
+      await reply(phone, stepText({ ...s, text: question }));
+      await query(`update members set state='in_scenario', scenario_step=$2, followup=$3, updated_at=now() where id=$1`, [member.id, i, question]);
+      return;
+    }
+    if (s.kind === 'buttons' && s.options?.length) await reply(phone, stepText(s), { buttons: s.options.slice(0, 3).map((t, k) => ({ id: `scn_${i}_${k}`, title: t })) });
+    else await reply(phone, stepText(s));
+    if (WAITS.includes(s.kind)) {
       await query(`update members set state='in_scenario', scenario_step=$2, updated_at=now() where id=$1`, [member.id, i]);
       return;
     }
@@ -172,7 +189,7 @@ export async function receiveScenarioAnswer(msg, member) {
   const r = await one('select * from relances where id=$1', [member.relance_id]);
   const step = r?.scenario?.[member.scenario_step];
   if (!r || !step) return 'ignored:no_scenario';
-  const answers = [...(member.scenario_answers || []), { when: step.when, question: step.text, answer: text }];
+  const answers = [...(member.scenario_answers || []), { when: step.when, question: step.kind === 'followup' ? member.followup || step.text : step.text, answer: text }];
   react(msg, answers.length === 1 ? '👍' : smileyFor(text));
   await query(`update members set scenario_answers=$2, experience=coalesce(experience, $3), updated_at=now() where id=$1`, [member.id, JSON.stringify(answers), text]);
   await pause(PAUSE_MS);
@@ -232,9 +249,13 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replac
 
 // ---------- Côté CRM : réglage du scénario avec l'IA ----------
 const cleanSteps = (steps) => (Array.isArray(steps) ? steps : [])
-  .map((s) => ({ when: clean(s.when, 80), kind: s.kind === 'question' ? 'question' : 'message', text: clean(s.text, 1200) }))
+  .map((s) => {
+    const kind = ['question', 'buttons', 'followup'].includes(s.kind) ? s.kind : 'message';
+    const options = kind === 'buttons' ? (Array.isArray(s.options) ? s.options : String(s.options || '').split('|')).map((o) => clean(o, 20)).filter(Boolean).slice(0, 3) : [];
+    return { when: clean(s.when, 80), kind: kind === 'buttons' && !options.length ? 'question' : kind, text: clean(s.text, 1200), options };
+  })
   .filter((s) => s.text)
-  .slice(0, 12);
+  .slice(0, 14);
 
 // Enregistre le réglage (et éventuellement demande à l'IA de proposer, de reformuler ou d'appliquer une consigne).
 export async function saveScenario(id, input) {
@@ -260,7 +281,7 @@ export async function saveScenario(id, input) {
     f.mode = 'scenario';
   }
   const ready = input.action === 'ready' ? true : input.action === 'draft' ? false : input.action === 'ai' ? false : r.scenario_ready;
-  if (ready && !f.scenario.some((s) => s.kind === 'question')) throw new Error('Il faut au moins une question pour lancer le scénario.');
+  if (ready && !f.scenario.some((s) => WAITS.includes(s.kind))) throw new Error('Il faut au moins une question pour lancer le scénario.');
   await query(
     `update relances set mode=$2, persona=$3, scenario_brief=$4, scenario=$5, scenario_questions=$6, scenario_ready=$7, updated_at=now() where id=$1`,
     [r.id, f.mode, f.persona, f.scenario_brief, JSON.stringify(f.scenario), JSON.stringify(questions), ready],
@@ -283,7 +304,53 @@ export async function fillRelance(notes, id = null) {
   const steps = cleanSteps(d.steps);
   await query(
     `update relances set mode=$2, persona=$3, scenario_brief=$4, scenario=$5, scenario_questions=$6, scenario_ready=false, updated_at=now() where id=$1`,
-    [saved.id, steps.some((x) => x.kind === 'question') ? d.mode : 'classic', clean(d.persona, 120) || null, clean(d.scenario_brief, 4000) || null, JSON.stringify(steps), JSON.stringify(d.questions || [])],
+    [saved.id, steps.some((x) => WAITS.includes(x.kind)) ? d.mode : 'classic', clean(d.persona, 120) || null, clean(d.scenario_brief, 4000) || null, JSON.stringify(steps), JSON.stringify(d.questions || [])],
   );
   return { relance: await one('select * from relances where id=$1', [saved.id]), note: d.note, questions: d.questions || [] };
+}
+
+// ---------- Atelier : la démo construite en conversation avec l'IA ----------
+export async function newDraft() {
+  const code = await uniqueCode('relances');
+  return one(
+    `insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question, mode, draft, chat)
+     values ($1,'Nouvelle démo','','','','','','','scenario',true,$2) returning *`,
+    [code, JSON.stringify([{ role: 'ai', text: 'Racontez-moi le rendez-vous : qui, quelle organisation, sa douleur, et le parcours que vous voulez lui faire vivre (messages, boutons, relances…). Vous pouvez dicter en vrac, je vous pose mes questions ensuite.' }])],
+  );
+}
+
+const STUDIO_FIELDS = ['org', 'first_name', 'role', 'phone', 'audience', 'pain', 'context', 'persona'];
+export async function studioTurn(id, message) {
+  const text = clean(message, 6000);
+  const r = await one('select * from relances where id::text=$1', [id]);
+  if (!r) throw new Error('Démo introuvable.');
+  if (!text) return { relance: r };
+  const fiche = Object.fromEntries(STUDIO_FIELDS.map((k) => [k, r[k] || null]));
+  const history = Array.isArray(r.chat) ? r.chat : [];
+  const d = await relanceStudio({ fiche, steps: r.scenario || [], history, message: text });
+  const up = {};
+  for (const k of STUDIO_FIELDS) {
+    const v = d.fiche?.[k];
+    if (v === null || v === undefined || v === '') continue;
+    up[k] = k === 'phone' ? String(v).replace(/[^0-9]/g, '') || null : clean(v, k === 'context' || k === 'pain' ? 3000 : 200);
+  }
+  const steps = d.steps ? cleanSteps(d.steps) : r.scenario || [];
+  const chat = [...history, { role: 'me', text }, { role: 'ai', text: d.reply }].slice(-40);
+  const cols = Object.keys(up);
+  await query(
+    `update relances set ${cols.map((c, i) => `${c}=$${i + 4}, `).join('')}scenario=$2, chat=$3, mode='scenario', updated_at=now() where id=$1`,
+    [r.id, JSON.stringify(steps), JSON.stringify(chat), ...cols.map((c) => up[c])],
+  );
+  return { relance: await one('select * from relances where id=$1', [r.id]) };
+}
+
+// Valider : la démo est prête, le lien lance le parcours.
+export async function validateDraft(id) {
+  const r = await one('select * from relances where id::text=$1', [id]);
+  if (!r) throw new Error('Démo introuvable.');
+  const missing = [!r.org || r.org === 'Nouvelle démo' ? 'l’organisation' : null, !r.first_name ? 'le prénom du prospect' : null, !r.audience ? 'son public' : null].filter(Boolean);
+  if (missing.length) throw new Error(`Il manque ${missing.join(', ')}. Dites-le à l’IA, puis validez.`);
+  if (!(r.scenario || []).some((s) => WAITS.includes(s.kind))) throw new Error('Le parcours doit contenir au moins une question.');
+  await query(`update relances set draft=false, mode='scenario', scenario_ready=true, persona=coalesce(persona, $2), updated_at=now() where id=$1`, [r.id, `l’assistant de ${r.org}`]);
+  return one('select * from relances where id=$1', [r.id]);
 }

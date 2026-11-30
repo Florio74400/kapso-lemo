@@ -535,7 +535,12 @@ a.b{display:inline-block;margin-top:26px;background:#1A1A1A;color:#fff;text-deco
 
 
 // ---------- Relances : comptes préparés un par un (UTMB, Accor Arena…) ----------
+const KIND_LABEL = { message: 'Message', question: 'Question', buttons: 'Boutons', followup: 'Relance LEMO' };
+function stepsList(steps) {
+  return `<ol class="steps-mini">${(steps || []).map((s) => `<li><span class="k k-${esc(s.kind)}">${esc(KIND_LABEL[s.kind] || s.kind)}</span>${s.when ? ` <em>${esc(s.when)}</em>` : ''}<br>${esc(s.text)}${s.kind === 'buttons' && s.options?.length ? `<br><span class="opts">${s.options.map((o) => `[${esc(o)}]`).join(' ')}</span>` : ''}</li>`).join('')}</ol>`;
+}
 function relanceStatus(r) {
+  if (r.draft) return ['wip', 'Brouillon'];
   if (r.contacted_lemo) return ['done', 'A contacté LEMO'];
   if (r.answers) return ['done', `${r.answers} retour${r.answers > 1 ? 's' : ''} reçu${r.answers > 1 ? 's' : ''}`];
   if (r.forwarded) return ['todo', 'Campagne transférée'];
@@ -550,37 +555,43 @@ export function relancesView({ company, relances, todo, base, invite }) {
     const [dot, label] = relanceStatus(r);
     const link = `${base}/r/${r.code}`;
     const send = r.phone ? `https://wa.me/${r.phone}?text=${encodeURIComponent(invite(r))}` : null;
+    const scn = r.mode === 'scenario';
+    const nSteps = (r.scenario || []).length;
     return `<article class="person" data-id="${esc(r.id)}">
   <div class="row">
     <div class="id"><div class="avatar">${esc(initials(r.org))}</div><div><div class="name">${esc(r.org)}</div>
       <div class="meta">${esc(r.first_name)}${r.role ? ` · ${esc(r.role)}` : ''}${r.mode === 'scenario' ? ` · Scénario ${r.scenario_ready ? 'en route' : 'en brouillon'}` : ''}</div></div></div>
-    <div class="moment"><div class="clip">Public : ${esc(r.audience)}</div><div class="blind clip">Campagne : ${esc(r.campaign_title)}</div></div>
+    <div class="moment"><div class="clip">Public : ${esc(r.audience || 'à préciser')}</div><div class="blind clip">${scn ? `Parcours sur mesure : ${nSteps} étape${nSteps > 1 ? 's' : ''}` : `Campagne : ${esc(r.campaign_title)}`}</div></div>
     <div class="state"><span class="pill"><span class="dot ${dot}"></span>${esc(label)}</span></div>
     <div class="actions">
-      ${send ? `<a class="wa" href="${esc(send)}" target="_blank" rel="noopener">${icon('chat', 16)} Envoyer le lien</a>` : `<button class="wa" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier le lien</button>`}
+      ${r.draft ? `<a class="wa" href="/relances/${esc(r.id)}/atelier">${icon('chat', 16)} Continuer avec l’IA</a>` : send ? `<a class="wa" href="${esc(send)}" target="_blank" rel="noopener">${icon('chat', 16)} Envoyer le lien</a>` : `<button class="wa" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier le lien</button>`}
       <button class="more" type="button" data-toggle aria-label="Voir le détail">${icon('chevron', 18)}</button>
     </div>
   </div>
   <div class="detail">
     <div>
       ${r.pain ? `<h3>Sa douleur</h3><p>${esc(r.pain)}</p>` : '<h3>Sa douleur</h3><p class="note">Pas encore renseignée : la démo reste générique. <a href="/relances/' + esc(r.id) + '">La compléter</a></p>'}
-      <h3>Sa démo commence par</h3><p class="quote">${esc(r.moment_question)}</p>
-      <h3>Puis la campagne pour ${esc(r.audience)}</h3><p class="quote">${esc(r.campaign_question)}</p>${r.campaign_pitch ? `<p>${esc(r.campaign_pitch)}</p>` : ''}
+      ${scn ? `<h3>Son parcours</h3>${stepsList(r.scenario)}` : `<h3>Sa démo commence par</h3><p class="quote">${esc(r.moment_question)}</p>
+      <h3>Puis la campagne pour ${esc(r.audience)}</h3><p class="quote">${esc(r.campaign_question)}</p>${r.campaign_pitch ? `<p>${esc(r.campaign_pitch)}</p>` : ''}`}
       ${r.report?.lemo_lines ? `<h3>Vu par LEMO</h3><p>${r.report.lemo_lines.slice(0, 3).map((l) => `<strong>${esc(l.label)} :</strong> ${esc(l.text)}`).join('<br>')}</p>` : ''}
       ${r.report?.feedback ? `<h3>Son avis sur la démo</h3><p class="quote">${esc(r.report.feedback)}</p>` : ''}
       <h3>Suivi</h3><p>${r.participants} participant${r.participants > 1 ? 's' : ''} · ${r.answers} retour${r.answers > 1 ? 's' : ''} complet${r.answers > 1 ? 's' : ''}</p>
     </div>
     <div>
       <h3>Le lien</h3><p><code>${esc(link)}</code></p>
-      <div class="send"><a class="chip" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu de la page</a><button class="chip" type="button" data-copy="${esc(link)}">Copier le lien</button><a class="chip" href="/relances/${esc(r.id)}">Modifier</a><a class="chip" href="/relances/${esc(r.id)}/scenario">Scénario</a></div>
+      <div class="send"><a class="chip" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu de la page</a><button class="chip" type="button" data-copy="${esc(link)}">Copier le lien</button><a class="chip" href="/relances/${esc(r.id)}/atelier">Atelier IA</a><a class="chip" href="/relances/${esc(r.id)}/scenario">Étapes</a><a class="chip" href="/relances/${esc(r.id)}">Fiche</a></div>
       ${r.phone ? '' : '<p class="note">Ajoutez son numéro pour l’envoyer depuis votre WhatsApp en une touche.</p>'}
       <h3>Message d’envoi prêt</h3><p class="quote">${esc(invite(r))}</p>
     </div>
   </div>
 </article>`;
   });
-  const body = `<div class="head"><div><h1>Relances</h1><p class="sub">Une démo préparée pour chaque compte : il la vit, puis la fait vivre à son public.</p></div>
-    <a class="ghost" href="/relances/new">${icon('plus', 16)} Ajouter un compte</a></div>
+  const body = `<style>.steps-mini{margin:6px 0 0 18px;font-size:14px}.steps-mini li{margin-top:8px}.steps-mini .k{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}.steps-mini .k-followup,.steps-mini .k-question,.steps-mini .k-buttons{color:#1A1A1A}.steps-mini .opts{color:var(--mute);font-size:13px}
+.newdemo{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:20px;background:#F7F8FF;border-color:#DADFFF}.newdemo p{color:#444;font-size:14px;margin-top:4px;max-width:560px}</style>
+  <div class="head"><div><h1>Relances</h1><p class="sub">Une démo sur mesure pour chaque compte, à envoyer juste après le rendez-vous.</p></div>
+    <a class="ghost" href="/relances/new">${icon('plus', 16)} Formulaire classique</a></div>
+  <form class="card newdemo" method="post" action="/relances/atelier"><div><strong>Nouvelle démo avec l’IA</strong><p>Dictez le rendez-vous et le parcours voulu (messages, boutons, relances). L’IA construit la démo, vous pose ses questions, puis vous donne le lien.</p></div>
+    <button class="wa" type="submit">${icon('chat', 16)} Créer avec l’IA</button></form>
   <section class="people" style="margin-top:24px">${cards.join('') || '<div class="empty">Aucun compte pour l’instant.</div>'}</section>`;
   const script = `(function(){
   document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Lien copié'},function(){prompt('Lien',u)})})});
@@ -683,7 +694,23 @@ const SCN_CSS = `
 .wa-ph .b{background:#fff;border-radius:8px;padding:7px 9px;font-size:12.5px;line-height:1.4;max-width:88%;box-shadow:0 1px 1px rgba(0,0,0,.08)}
 .wa-ph .b.me{align-self:flex-end;background:#DCF8C6;color:#555;font-style:italic}
 .wa-ph .sys{align-self:center;background:#FFF5C4;border-radius:6px;font-size:11px;padding:4px 8px;color:#555}
+.wa-ph .b.ai{background:#F7F8FF;border:1px dashed #B9C2FF}
+.wa-ph .btns{display:grid;gap:4px;margin:7px -9px -7px;border-top:1px solid #EEE;padding:5px 0}.wa-ph .btns span{text-align:center;color:#027EB5;font-weight:600;font-size:12px}
 @media (max-width:900px){.scn{grid-template-columns:1fr}.wa-ph{position:static}.step .top{grid-template-columns:28px 1fr}.step .top select,.step .tools{grid-column:2}}`;
+
+function phonePreview(r) {
+  const steps = Array.isArray(r.scenario) ? r.scenario : [];
+  if (!steps.length) return '<div class="sys">Le parcours apparaîtra ici</div>';
+  const who = esc(r.first_name || 'le prospect');
+  return steps.map((s) => {
+    const when = s.when ? `<div class="sys">${esc(s.when)}</div>` : '';
+    if (s.kind === 'followup') return `${when}<div class="b ai"><b>Relance écrite en direct par LEMO</b><br><i>${esc(s.text)}</i></div><div class="b me">Réponse de ${who}…</div>`;
+    const btns = s.kind === 'buttons' && s.options?.length ? `<div class="btns">${s.options.map((o) => `<span>${esc(o)}</span>`).join('')}</div>` : '';
+    return `${when}<div class="b">${waFmt(s.text)}${btns}</div>${['question', 'buttons'].includes(s.kind) ? `<div class="b me">${s.kind === 'buttons' ? 'Choix' : 'Réponse'} de ${who}…</div>` : ''}`;
+  }).join('')
+    + `<div class="sys">Fin automatique</div><div class="b"><b>Ce que ${esc(r.org)} aurait capté</b><br>Ressenti, bascule, angle mort, et ce que la marque aurait pu en faire.</div>`
+    + `<div class="b"><b>Et vous, ${who} ?</b><br>Son avis sur la démo, puis le bouton « Contacter LEMO ».</div>`;
+}
 
 export function scenarioView({ company, r, note = '', error = '', todo }) {
   const steps = Array.isArray(r.scenario) ? r.scenario : [];
@@ -691,14 +718,11 @@ export function scenarioView({ company, r, note = '', error = '', todo }) {
   const stepHtml = (s, i) => `<div class="step${s.kind === 'question' ? ' q' : ''}" data-step>
     <div class="top"><span class="n">${i + 1}</span>
       <input data-when value="${esc(s.when)}" placeholder="Moment (ex : À 20 minutes de la fin)">
-      <select data-kind><option value="message"${s.kind !== 'question' ? ' selected' : ''}>Message</option><option value="question"${s.kind === 'question' ? ' selected' : ''}>Question (attend la réponse)</option></select>
+      <select data-kind>${[['message', 'Message'], ['question', 'Question'], ['buttons', 'Boutons'], ['followup', 'Relance LEMO']].map(([v, l]) => `<option value="${v}"${(s.kind || 'message') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <div class="tools"><button type="button" data-up title="Monter">↑</button><button type="button" data-down title="Descendre">↓</button><button type="button" data-del title="Supprimer">✕</button></div></div>
-    <textarea data-text placeholder="Texte du message WhatsApp">${esc(s.text)}</textarea></div>`;
-  const preview = steps.length
-    ? steps.map((s) => `${s.when ? `<div class="sys">${esc(s.when)}</div>` : ''}<div class="b">${waFmt(s.text)}</div>${s.kind === 'question' ? '<div class="b me">Réponse de ' + esc(r.first_name) + '…</div>' : ''}`).join('')
-      + `<div class="sys">Fin du scénario</div><div class="b"><b>Ce que ${esc(r.org)} aurait capté</b><br>Ressenti, bascule, angle mort, et ce que la marque aurait pu en faire.</div>`
-      + `<div class="b"><b>Et vous, ${esc(r.first_name)} ?</b><br>Son avis sur la démo, puis le bouton « Contacter LEMO ».</div>`
-    : '<div class="sys">Aucune étape pour l’instant</div>';
+    <textarea data-text placeholder="Texte du message WhatsApp (pour une relance LEMO : la consigne, ex. creuser l’émotion)">${esc(s.text)}</textarea>
+    <input data-options value="${esc((s.options || []).join(' | '))}" placeholder="Boutons : Oui | Non | Peut-être (20 caractères max chacun)" style="margin-top:8px${s.kind === 'buttons' ? '' : ';display:none'}"></div>`;
+  const preview = phonePreview(r);
   const body = `<style>${SCN_CSS}</style>
   <div class="head"><div><h1>Scénario · ${esc(r.org)}</h1>
     <p class="sub">${esc(r.first_name)} vit l’expérience de son public, guidé par l’assistant de la marque. Dans la démo, le temps est accéléré : chaque étape arrive dès sa réponse.</p></div>
@@ -736,7 +760,7 @@ export function scenarioView({ company, r, note = '', error = '', todo }) {
   const script = `(function(){
   var box=document.getElementById('steps'),form=document.getElementById('scn');
   var tpl=${JSON.stringify(stepHtml({ when: '', kind: 'message', text: '' }, 0)).replace(/</g, '\\u003c')};
-  function renum(){box.querySelectorAll('[data-step]').forEach(function(s,i){s.querySelector('.n').textContent=i+1;s.classList.toggle('q',s.querySelector('[data-kind]').value==='question')})}
+  function renum(){box.querySelectorAll('[data-step]').forEach(function(s,i){var k=s.querySelector('[data-kind]').value;s.querySelector('.n').textContent=i+1;s.classList.toggle('q',k!=='message');s.querySelector('[data-options]').style.display=k==='buttons'?'':'none'})}
   box.addEventListener('click',function(e){var s=e.target.closest('[data-step]');if(!s)return;
     if(e.target.hasAttribute('data-del'))s.remove();
     if(e.target.hasAttribute('data-up')&&s.previousElementSibling)box.insertBefore(s,s.previousElementSibling);
@@ -744,7 +768,63 @@ export function scenarioView({ company, r, note = '', error = '', todo }) {
   box.addEventListener('change',renum);
   document.getElementById('add').addEventListener('click',function(){var d=document.createElement('div');d.innerHTML=tpl;box.appendChild(d.firstChild);renum()});
   form.querySelectorAll('[data-action]').forEach(function(b){b.addEventListener('click',function(){document.getElementById('action').value=b.getAttribute('data-action');if(b.getAttribute('data-action')==='ai'){b.textContent='L’IA rédige…'}})});
-  form.addEventListener('submit',function(){var st=[].map.call(box.querySelectorAll('[data-step]'),function(s){return{when:s.querySelector('[data-when]').value,kind:s.querySelector('[data-kind]').value,text:s.querySelector('[data-text]').value}});document.getElementById('steps_json').value=JSON.stringify(st)});
+  form.addEventListener('submit',function(){var st=[].map.call(box.querySelectorAll('[data-step]'),function(s){return{when:s.querySelector('[data-when]').value,kind:s.querySelector('[data-kind]').value,text:s.querySelector('[data-text]').value,options:s.querySelector('[data-options]').value.split('|').map(function(x){return x.trim()}).filter(Boolean)}});document.getElementById('steps_json').value=JSON.stringify(st)});
 })();`;
   return shell({ company, active: 'relances', todo, title: 'Scénario', body, script });
+}
+
+
+// ---------- Atelier : construire la démo en conversation avec l'IA ----------
+export function atelierView({ company, r, todo, error = '', base, invite }) {
+  const chat = Array.isArray(r.chat) ? r.chat : [];
+  const link = `${base}/r/${r.code}`;
+  const ready = !r.draft && r.scenario_ready;
+  const send = r.phone ? `https://wa.me/${r.phone}?text=${encodeURIComponent(invite(r))}` : null;
+  const fiche = [['Organisation', r.org === 'Nouvelle démo' ? '' : r.org], ['Prospect', [r.first_name, r.role].filter(Boolean).join(' · ')], ['Numéro', r.phone], ['Son public', r.audience], ['Sa douleur', r.pain], ['Qui parle', r.persona]];
+  const body = `<style>${SCN_CSS}
+.chat{display:flex;flex-direction:column;gap:10px;max-height:56vh;overflow:auto;padding:4px 2px 8px}
+.msg{max-width:88%;border-radius:14px;padding:10px 13px;font-size:15px;line-height:1.45;white-space:pre-wrap}
+.msg.ai{background:#F1F2F6;align-self:flex-start}.msg.me{background:#1A1A1A;color:#fff;align-self:flex-end}
+.composer{display:grid;gap:8px;margin-top:12px}.composer textarea{min-height:90px;font-size:16px}
+.fiche{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;font-size:13.5px;margin-top:10px}.fiche span{color:var(--mute)}.fiche .empty-v{color:#C07A5B}
+.done{background:#F2FBF5;border:1px solid #BFE6CB;border-radius:14px;padding:16px;margin-top:16px}.done code{word-break:break-all}
+details.pv summary{cursor:pointer;font-weight:500;margin:16px 0 8px}
+@media (min-width:901px){details.pv summary{display:none}}</style>
+  <div class="head"><div><h1>Atelier · ${esc(r.org)}</h1><p class="sub">Dictez, corrigez, demandez : l’IA construit le parcours et vous pose ses questions.</p></div>
+    <span class="badge${ready ? ' on' : ''}">${ready ? 'En route' : 'Brouillon'}</span></div>
+  ${error ? `<p class="ask" style="color:var(--red-ink)">${esc(error)}</p>` : ''}
+  ${ready ? `<div class="done"><strong>La démo est prête.</strong> Le lien lance ce parcours.<p style="margin-top:6px"><code>${esc(link)}</code></p>
+    <div class="scn-bar">${send ? `<a class="wa" href="${esc(send)}" target="_blank" rel="noopener">${icon('chat', 16)} Envoyer à ${esc(r.first_name)}</a>` : ''}<a class="ghost" href="${esc(link)}" target="_blank" rel="noopener">Tester sur mon téléphone</a><button class="ghost" type="button" data-copy="${esc(link)}">Copier le lien</button></div>
+    ${send ? '' : '<p class="note">Donnez son numéro à l’IA pour l’envoyer en une touche.</p>'}</div>` : ''}
+  <div class="scn">
+    <div>
+      <div class="card">
+        <div class="chat" id="chat">${chat.map((m) => `<div class="msg ${m.role === 'me' ? 'me' : 'ai'}">${esc(m.text)}</div>`).join('')}</div>
+        <form class="composer" method="post" action="/relances/${esc(r.id)}/atelier" id="composer">
+          <textarea name="message" id="message" placeholder="Ex : Rendez-vous avec Julie, directrice expérience client de l’aéroport de Bordeaux. Sa douleur : les passagers en retard… Je veux : un accueil, deux boutons, puis une relance sur l’émotion…" required></textarea>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="wa" type="submit" id="go">Envoyer à l’IA</button><span class="note" style="margin:0">Astuce : le micro du clavier permet de dicter.</span></div>
+        </form>
+      </div>
+      <div class="card" style="margin-top:16px"><h2>La fiche</h2>
+        <div class="fiche">${fiche.map(([k, v]) => `<span>${k}</span><div${v ? '' : ' class="empty-v"'}>${v ? esc(v) : 'à préciser'}</div>`).join('')}</div>
+        <div class="scn-bar">
+          <form method="post" action="/relances/${esc(r.id)}/atelier/valider" style="display:inline"><button class="wa" type="submit">${ready ? 'Mettre à jour le lien' : 'Valider : obtenir le lien'}</button></form>
+          <a class="ghost" href="/relances/${esc(r.id)}/scenario">Modifier les étapes à la main</a>
+          <a class="ghost" href="/relances">Retour</a>
+        </div>
+      </div>
+    </div>
+    <details class="pv" open><summary>Voir le parcours (${(r.scenario || []).length} étapes)</summary>
+      <aside class="wa-ph"><div class="hd">${esc(r.persona || 'Assistant')} · aperçu</div><div class="bd">${phonePreview(r)}</div></aside>
+    </details>
+  </div>`;
+  const script = `(function(){
+  var c=document.getElementById('chat');if(c)c.scrollTop=c.scrollHeight;
+  var f=document.getElementById('composer'),t=document.getElementById('message');
+  if(window.matchMedia('(max-width:900px)').matches){var d=document.querySelector('details.pv');if(d)d.open=false}
+  t.addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){f.requestSubmit()}});
+  f.addEventListener('submit',function(){var m=document.createElement('div');m.className='msg me';m.textContent=t.value;c.appendChild(m);var w=document.createElement('div');w.className='msg ai';w.textContent='L’IA construit la démo…';c.appendChild(w);c.scrollTop=c.scrollHeight;var b=document.getElementById('go');b.disabled=true;b.textContent='Patientez…'});
+  document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Lien copié'},function(){prompt('Lien',u)})})});
+})();`;
+  return shell({ company, active: 'relances', todo, title: 'Atelier', body, script });
 }
