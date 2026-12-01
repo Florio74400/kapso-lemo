@@ -173,8 +173,8 @@ export async function relanceEnding(member, phone) {
     // Démo générique : trois suites possibles, au choix (ou aucune).
     await reply(
       phone,
-      'Échangez avec la team LEMO, invitez 3 personnes à tester, ou créez une campagne pour avoir le retour de 3 personnes de votre choix.',
-      { buttons: [{ id: 'gen_captain', title: 'Contacter team LEMO' }, { id: 'gen_invite', title: 'Inviter 3 testeurs' }, { id: 'gen_campaign', title: 'Créer une campagne' }] },
+      'Échangez avec la team LEMO, ou invitez 3 personnes à tester.',
+      { buttons: [{ id: 'gen_captain', title: 'Contacter team LEMO' }, { id: 'gen_invite', title: 'Inviter 3 testeurs' }] },
     );
     return;
   }
@@ -490,8 +490,8 @@ export async function genericEnd(msg, member) {
   return 'demo_finished';
 }
 
-// Les trois choix de fin de la démo générique.
-const CHOICES = { gen_captain: /capitaine|team|contacter/i, gen_invite: /inviter|testeur/i, gen_campaign: /campagne/i };
+// Les deux choix de fin de la démo générique (plus de campagne).
+const CHOICES = { gen_captain: /capitaine|team|contacter/i, gen_invite: /inviter|testeur/i };
 export function genericChoiceOf(msg) {
   if (msg.buttonId && CHOICES[msg.buttonId]) return msg.buttonId;
   const t = String(msg.body || '').trim();
@@ -518,9 +518,7 @@ export async function genericChoice(msg, member, choice) {
     );
     return 'generic_invite';
   }
-  await query(`update members set state='awaiting_campaign_topic', updated_at=now() where id=$1`, [member.id]);
-  await reply(msg.phone, "Sur quel sujet voulez-vous l'avis de votre public ?\n\nPar exemple : l'accueil de votre boutique ce week-end, la réunion d'équipe de ce matin. En une phrase, par écrit ou en vocal.");
-  return 'generic_campaign';
+  return 'ignored:unknown_choice';
 }
 
 // Mesure d'un lien de démo sur une période : visites (robots d'aperçu exclus), bouton touché, arrivée sur WhatsApp, démos terminées.

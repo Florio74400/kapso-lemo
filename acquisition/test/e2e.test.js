@@ -885,7 +885,7 @@ test('mise en situation : page qui explique, opt-in, repères, relance LEMO, fin
   assert.equal(m.state, 'experienced', 'pas de question d’avis : terminé');
 });
 
-test('démo générique (prospection) : « Florio vous invite », fin à trois choix, 5 invitations, campagne à 3, team LEMO sur WhatsApp', async () => {
+test('démo générique (prospection) : « Florio vous invite », fin à deux choix, 3 invitations, team LEMO sur WhatsApp', async () => {
   await query(`insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question, generic, wa_message)
     values ('GENTST','Démo LEMO','','votre public','Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.','','','', true,
       'Hey LEMO, je souhaite tester le fonctionnement et l’analyse')`);
@@ -920,7 +920,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   assert.match(synth, /\*La différence :\* à chaud/);
   const last = rows.at(-1);
   assert.equal(last.kind, 'interactive');
-  assert.match(last.body, /^Échangez avec la team LEMO, invitez 3 personnes à tester, ou créez une campagne/);
+  assert.equal(last.body, 'Échangez avec la team LEMO, ou invitez 3 personnes à tester.');
   assert.doesNotMatch(rows.map((x) => x.body).join('\n'), /capitaine/i);
   const m = await one('select * from members where phone_hash=$1', [phoneHash(G)]);
   assert.equal(m.first_name, 'Margot Durand', 'prénom repris du profil WhatsApp');
@@ -952,18 +952,6 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   await say('33600555006', `Hey LEMO, je souhaite tester (LEMO ${m.invite_code})`);
   assert.match(await lastOut('33600555006'), /déjà été utilisé par le nombre maximum de personnes/);
 
-  // 3. Campagne : la question, puis 3 personnes maximum
-  await say(G, 'Créer une campagne', { buttonId: 'gen_campaign' });
-  assert.match(await lastOut(G), /^Sur quel sujet voulez-vous l'avis de votre public \?/);
-  await say(G, 'L’accueil de notre boutique ce week-end');
-  assert.match(await lastOut(G), /^\*Votre campagne est prête\*[\s\S]*que personne n’a encore dit[\s\S]*3 au maximum/, 'question de retour global, pas de ressenti');
-  const c = await one('select * from campaigns where member_id=$1', [m.id]);
-  assert.equal(c.max_responses, 3);
-  for (const p of ['33611000001', '33611000002', '33611000003']) await say(p, `Hey LEMO, je réponds (campagne ${c.code})`);
-  assert.equal((await fetch(`${base}/c/${c.code}`, { headers: UA })).status, 410);
-  await say('33611000004', `Hey LEMO, je réponds (campagne ${c.code})`);
-  assert.match(await lastOut('33611000004'), /a déjà reçu toutes ses réponses/);
-
   // Le lien d'invitation du CRM, en Prospection
   const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const pros = await fetch(`${base}/prospection?f=all`, { headers: { cookie: ck } }).then((x) => x.text());
@@ -975,10 +963,11 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
 
   // Fin : un seul message, sauf demande de contact (toujours redirigée vers Florio)
   const before = (await outsOf(G)).length;
-  await say(G, 'Et ensuite ?');
+  await say(G, 'Créer une campagne'); // plus de campagne : message de fin, rien d'autre
   await say(G, 'Encore une question');
   let after = (await outsOf(G)).map((x) => x.body);
   assert.equal(after.length, before + 1);
+  assert.equal((await one('select count(*)::int as n from campaigns where member_id=$1', [m.id])).n, 0);
   assert.match(after.at(-1), /^Vous avez testé la démo LEMO : vous ne pouvez plus écrire de messages ici\. Vous pouvez maintenant écrire directement à Florio\.\n\[Écrire à Florio\] https:\/\/wa\.me\/33685531739/);
   await say(G, 'Vous pouvez me donner vos coordonnées ?');
   after = (await outsOf(G)).map((x) => x.body);
