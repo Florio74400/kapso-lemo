@@ -466,26 +466,23 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   // CRM : entonnoir et fiche avec bouton « Écrire »
   const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) });
-  assert.equal(login.headers.get('location'), '/', 'on arrive sur la Homepage');
-  const home = await fetch(`${base}/`, { headers: { cookie } }).then((r) => r.text());
-  assert.match(home, /<h1>Homepage<\/h1>/);
-  assert.match(home, /data-phone="33688881111"/, 'Florio est à recontacter depuis la Homepage');
+  assert.equal(login.headers.get('location'), '/prospection', 'on arrive sur la Prospection (plus de Homepage)');
+  assert.equal((await fetch(`${base}/`, { redirect: 'manual', headers: { cookie } })).headers.get('location'), '/prospection');
   const crm = await fetch(`${base}/prospection`, { headers: { cookie } }).then((r) => r.text());
   assert.match(crm, /<h1>Prospection<\/h1>/);
-  assert.match(crm, /Secteur choisi/);
+  assert.match(crm, /<b>Des inconnus\.<\/b>/);
+  assert.doesNotMatch(crm, /Homepage/);
   assert.match((await fetch(`${base}/early-adopters`, { redirect: 'manual', headers: { cookie } })).headers.get('location'), /^\/prospection/);
   assert.match(crm, /<h1>Prospection<\/h1>/);
-  assert.match(crm, /Du lien aux retours/);
-  assert.match(crm, /Copier mon lien d’invitation/);
+  assert.doesNotMatch(crm, /Du lien aux retours/);
+  assert.match(crm, /Copier le lien d’invitation/);
   assert.doesNotMatch(crm, /Collectes/);
   assert.match(crm, /href="\/settings">.*Réglages<\/a>/s);
   assert.match(crm, /href="\/logout"/);
-  assert.match(crm, /data-phone="33688881111"/, 'Florio est à recontacter, avec son message prêt');
-  assert.match(crm, /Bonjour Florio, c’est Florio, fondateur de LEMO/);
-  // Invitations : 1 invité arrivé sur 5, on en ajoute 5
+  assert.match(crm, /wa\.me\/33688881111\?text=Bonjour%20Florio%2C%20c%E2%80%99est%20Florio/, 'Florio est à recontacter, avec son message prêt');
+  assert.match(crm, /<div class="lbl">Son moment<\/div>/);
+  // Invitations : on peut toujours en ajouter (route conservée)
   const florioId = (await one('select id from members where phone_hash=$1', [phoneHash(P)])).id;
-  assert.match(crm, /<strong>1<\/strong> invité arrivé · <strong>4<\/strong> restantes sur 5/);
-  assert.match(crm, /Invités : Marc/);
   const add = await fetch(`${base}/early-adopters/${florioId}/invites`, { method: 'POST', redirect: 'manual', headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'add=5' });
   assert.equal(add.status, 303);
   assert.equal((await one('select invites_total from members where id=$1', [florioId])).invites_total, 10);
@@ -640,10 +637,7 @@ test('test A/B : variante B, de « Créer ma campagne » au retour reçu par le 
   // Le CRM : test A/B et campagne dans la fiche
   const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const crm = await fetch(`${base}/prospection?f=all`, { headers: { cookie } }).then((r) => r.text());
-  assert.match(crm, /Campagne créée/);
-  assert.match(crm, /Retours reçus/);
-  assert.match(crm, /Ont contacté LEMO/);
-  assert.match(crm, new RegExp(`Campagne · ${c.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.match(crm, new RegExp(`Sa campagne « ${c.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} » : 1 retour`));
 });
 
 test('lien du fondateur : toujours « Florio t’invite », même testé sous un autre prénom', async () => {
@@ -672,7 +666,7 @@ test('relance : compte préparé dans le CRM, démo personnalisée, campagne pr�
   assert.match(list, /<h1>Relances<\/h1>/);
   assert.match(list, /UTMB/);
   assert.match(list, /Pas encore envoyé/);
-  assert.match(list, /<h3>Sa douleur<\/h3><p>Aucun retour des bénévoles/);
+  assert.match(list, /<p class="empty-c">Aucun retour des bénévoles/, 'sa douleur en attendant sa démo');
   assert.match(list, new RegExp(`wa\\.me/33600112233\\?text=Bonjour%20David`), 'envoi du lien depuis le WhatsApp du fondateur');
 
   // La page du lien : on connaît déjà son prénom
@@ -762,8 +756,7 @@ test('relance en scénario sur mesure : réglé dans le CRM avec l’IA, vécu c
   assert.equal(m.state, 'experienced');
   assert.equal(m.scenario_answers.length, 2);
   const list = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
-  assert.match(list, /Scénario en route/);
-  assert.match(list, /Son avis sur la démo<\/h3><p class="quote">Très parlant/);
+  assert.match(list, /<div class="lbl">Son avis sur la démo<\/div><p class="q">Très parlant/);
 });
 
 test('assistant : une fiche de relance entière (et son scénario) à partir de notes en vrac', async () => {
@@ -793,7 +786,8 @@ test('atelier : démo construite en conversation avec l’IA, boutons et relance
   const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const post = (path, body = {}) => fetch(`${base}${path}`, { method: 'POST', redirect: 'manual', headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
   const list0 = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
-  assert.match(list0, /Créer avec l’IA/);
+  assert.match(list0, /Nouvelle relance/);
+  assert.doesNotMatch(list0, /Formulaire classique/);
   const created = await post('/relances/atelier');
   assert.equal(created.status, 303);
   const url = created.headers.get('location');
@@ -908,7 +902,10 @@ test('démo générique : aucun prénom ni organisation, synthèse courte, 3 per
   // Le lien d'invitation du CRM est la démo générique /r/LEMO
   await query(`update relances set code='LEMO' where code='GENTST'`);
   const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
-  for (const path of ['/', '/prospection']) assert.match(await fetch(`${base}${path}`, { headers: { cookie: ck } }).then((x) => x.text()), /data-url="[^"]*\/r\/LEMO"/);
+  const pros = await fetch(`${base}/prospection?f=all`, { headers: { cookie: ck } }).then((x) => x.text());
+  assert.match(pros, /data-copy="[^"]*\/r\/LEMO"/);
+  assert.match(pros, /<div class="lbl">Son moment<\/div><p class="q">Ce matin, réunion tendue/, 'la démo générique apparaît en Prospection');
+  assert.doesNotMatch(await fetch(`${base}/relances`, { headers: { cookie: ck } }).then((x) => x.text()), /Démo générique|GENTST|\/r\/LEMO/, 'et pas dans les Relances');
   // Code court de 4 lettres
   await query(`update relances set code='LEMQ' where code='LEMO'`);
   await say('33600999777', 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (LEMQ)');

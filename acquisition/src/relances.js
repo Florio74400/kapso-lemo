@@ -79,13 +79,14 @@ export function relanceInvite(r) {
 
 export async function listRelances() {
   const rows = await query(`select r.*,
-      m.id as member_id, m.state as member_state, m.updated_at as member_updated_at, m.report,
+      m.id as member_id, m.state as member_state, m.updated_at as member_updated_at, m.report, m.experience, m.followup, m.blindspot, m.scenario_answers,
       (select count(*)::int from ab_events e where e.member_id=m.id and e.kind='forward_click') as forwarded,
       (select count(*)::int from campaign_responses x join campaigns c on c.id=x.campaign_id where c.member_id=m.id) as participants,
       (select count(*)::int from campaign_responses x join campaigns c on c.id=x.campaign_id where c.member_id=m.id and x.state='done') as answers,
       (select count(*)::int from ab_events e where e.member_id=m.id and e.kind='referent_click') as contacted_lemo
     from relances r left join members m on m.relance_id=r.id
-    order by r.created_at desc`);
+    where not r.generic
+    order by coalesce(m.updated_at, r.updated_at, r.created_at) desc`);
   for (const r of rows) if (typeof r.report === 'string') r.report = JSON.parse(r.report);
   return rows;
 }
@@ -109,7 +110,7 @@ export async function welcomeRelance(msg, code) {
      on conflict (phone_hash) do update set phone=excluded.phone, first_name=excluded.first_name, track='relance', relance_id=excluded.relance_id,
        invites_total=excluded.invites_total, opted_out_at=null, sector=null, state=excluded.state,
        scenario_step=null, scenario_answers='[]'::jsonb, report=null, experience=null, followup=null, blindspot=null, updated_at=now()`,
-    [hash, msg.phone, r.generic ? null : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? GENERIC_INVITES : 5],
+    [hash, msg.phone, r.generic ? msg.profileName || null : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? GENERIC_INVITES : 5],
   );
   await query('delete from opt_outs where phone_hash=$1', [hash]);
   const m = await one('select * from members where phone_hash=$1', [hash]);

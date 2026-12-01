@@ -160,7 +160,7 @@ export function ago(date, now = Date.now()) {
   return d === 1 ? 'hier' : `il y a ${d} jours`;
 }
 
-const initials = (n) => String(n || '?').trim().slice(0, 2).toUpperCase();
+const initials = (n) => String(n || '?').trim().replace(/^(l['’]\s?|les?\s+|la\s+)/i, '').slice(0, 2).toUpperCase();
 const phoneFmt = (p) => (p ? `+${p}`.replace(/^\+33(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/, '+33 $1 $2 $3 $4 $5') : '');
 
 export function defaultMessage(m) {
@@ -228,8 +228,7 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   const nav = `
   <div class="brand"><strong>Démo LEMO</strong></div>
   <nav class="nav">
-    <a class="${active === 'home' ? 'on' : ''}" href="/">${icon('home')} Homepage <span class="count">${todo}</span></a>
-    <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection</a>
+    <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection <span class="count">${todo}</span></a>
     <a class="${active === 'relances' ? 'on' : ''}" href="/relances">${icon('target')} Relances</a>
   </nav>
   <div class="group">Administration</div>
@@ -292,51 +291,10 @@ const funnelHtml = (title, steps) => {
 };
 
 // Homepage : ce qui demande votre attention aujourd'hui, tous circuits confondus.
-export function homeView({ company, stats, members, todo, inviteUrl = '' }) {
-  const body = `<div class="head"><div><h1>Homepage</h1><p class="sub">Ce qui demande votre attention aujourd’hui, prospection et relances réunies.</p></div>
-      ${inviteUrl ? `<button class="ghost" type="button" id="copy" data-url="${esc(inviteUrl)}">${icon('link', 16)} Copier mon lien d’invitation</button>` : ''}</div>
-    ${inviteUrl ? `<p class="note" style="margin-top:8px">Votre lien d’invitation : <a href="${esc(inviteUrl)}" target="_blank" rel="noopener">${esc(inviteUrl.replace(/^https?:\/\//, ''))}</a></p>` : ''}
-    <section class="stats">
-      <div class="card stat"><div class="label">À recontacter</div><div class="value">${stats.todo}</div><div class="hint">démos terminées, pas encore contactées</div></div>
-      <div class="card stat"><div class="label">Démos terminées</div><div class="value">${stats.prospection_done + stats.relance_done}</div><div class="hint">${stats.prospection_done} en prospection · ${stats.relance_done} en relance</div></div>
-      <div class="card stat"><div class="label">Retours reçus</div><div class="value">${stats.answers}</div><div class="hint">sur ${stats.campaigns} campagne${stats.campaigns > 1 ? 's' : ''} envoyée${stats.campaigns > 1 ? 's' : ''}</div></div>
-      <div class="card stat"><div class="label">Ont demandé à parler à LEMO</div><div class="value">${stats.asked_lemo}</div><div class="hint">bouton « Contacter LEMO »</div></div>
-    </section>
-    <div class="head" style="margin-top:28px"><div><h2 style="font-size:16px;font-weight:500">À recontacter</h2><p class="sub" style="font-size:13px">« Écrire sur WhatsApp » ouvre votre WhatsApp avec le message prêt.</p></div>
-      <div class="send" style="margin:0"><a class="chip" href="/prospection">Prospection</a><a class="chip" href="/relances">Relances · ${stats.accounts}</a></div></div>
-    <section class="people" style="margin-top:12px">${members.length ? members.map(personHtml).join('') : '<div class="empty">Personne à recontacter pour l’instant.</div>'}</section>`;
-  return shell({ company, active: 'home', todo, title: 'Homepage', body, script: PEOPLE_SCRIPT });
-}
 
 const SECTOR_LABEL = { client: 'Expérience client', collaborateurs: 'Collaborateurs', direction: 'Comité de direction', autre: 'Moment raconté directement', aucun: 'Pas encore choisi' };
 
 // Prospection : du lien d'invitation aux retours de la campagne (option B).
-export function prospectionView({ company, funnel, sectors, members, counts, filter, inviteUrl }) {
-  const tabs = [['todo', 'À recontacter'], ['wip', 'En cours'], ['done', 'Contactés'], ['all', 'Tous']];
-  const sectorRows = ['client', 'collaborateurs', 'direction', 'autre', 'aucun'].filter((k) => sectors[k]).map((k) => [SECTOR_LABEL[k], sectors[k]]);
-  const body = `
-      <div class="head">
-        <div><h1>Prospection</h1><p class="sub">Votre lien d’invitation, la démo, puis la campagne que chacun envoie à son public.</p></div>
-        <button class="ghost" type="button" id="copy" data-url="${esc(inviteUrl)}">${icon('link', 16)} Copier mon lien d’invitation</button>
-      </div>
-      <p class="note" style="margin-top:8px">Votre lien d’invitation : <a href="${esc(inviteUrl)}" target="_blank" rel="noopener">${esc(inviteUrl.replace(/^https?:\/\//, ''))}</a></p>
-      <section class="stats">
-        <div class="card stat"><div class="label">À recontacter</div><div class="value">${counts.todo}</div><div class="hint">démos terminées, pas encore contactées</div></div>
-        <div class="card stat"><div class="label">Démos terminées</div><div class="value">${funnel.reported}</div><div class="hint">sur ${funnel.hey} arrivés sur WhatsApp</div></div>
-        <div class="card stat"><div class="label">Campagnes créées</div><div class="value">${funnel.created}</div><div class="hint">${funnel.forwarded} transférée${funnel.forwarded > 1 ? 's' : ''}</div></div>
-        <div class="card stat"><div class="label">Retours reçus</div><div class="value">${funnel.answers}</div><div class="hint">${funnel.started} participant${funnel.started > 1 ? 's' : ''} arrivé${funnel.started > 1 ? 's' : ''}</div></div>
-      </section>
-      ${funnelHtml('Du lien aux retours', [
-        ['Page ouverte', funnel.views], ['Prénom saisi', funnel.continues], ['« Hey LEMO » envoyé', funnel.hey], ['Secteur choisi', funnel.sector],
-        ['Moment raconté', funnel.told], ['Démo terminée', funnel.reported], ['Campagne créée', funnel.created], ['Campagne transférée', funnel.forwarded],
-        ['Participants arrivés', funnel.started], ['Retours reçus', funnel.answers], ['Ont contacté LEMO', funnel.asked],
-      ])}
-      ${sectorRows.length ? funnelHtml('Secteurs choisis', sectorRows) : ''}
-      <nav class="tabs">${tabs.map(([k, l]) => `<a href="?f=${k}" class="${filter === k ? 'on' : ''}">${l}<span>${counts[k]}</span></a>`).join('')}</nav>
-      <section class="people">${members.length ? members.map(personHtml).join('') : '<div class="empty">Personne ici pour l’instant.</div>'}</section>
-`;
-  return shell({ company, active: 'prospection', todo: counts.todo, title: 'Prospection', body, script: PEOPLE_SCRIPT });
-}
 
 
 export function settingsView({ company, settings, saved, todo }) {
@@ -553,55 +511,6 @@ function relanceStatus(r) {
   return ['', 'Pas encore envoyé'];
 }
 
-export function relancesView({ company, relances, todo, base, invite }) {
-  const cards = relances.map((r) => {
-    const [dot, label] = relanceStatus(r);
-    const link = `${base}/r/${r.code}`;
-    const send = r.phone ? `https://wa.me/${r.phone}?text=${encodeURIComponent(invite(r))}` : null;
-    const scn = r.mode === 'scenario';
-    const nSteps = (r.scenario || []).length;
-    return `<article class="person" data-id="${esc(r.id)}">
-  <div class="row">
-    <div class="id"><div class="avatar">${esc(initials(r.org))}</div><div><div class="name">${esc(r.org)}</div>
-      <div class="meta">${esc(r.first_name)}${r.role ? ` · ${esc(r.role)}` : ''}${r.mode === 'scenario' ? ` · Scénario ${r.scenario_ready ? 'en route' : 'en brouillon'}` : ''}</div></div></div>
-    <div class="moment"><div class="clip">Public : ${esc(r.audience || 'à préciser')}</div><div class="blind clip">${scn ? `Parcours sur mesure : ${nSteps} étape${nSteps > 1 ? 's' : ''}` : `Campagne : ${esc(r.campaign_title)}`}</div></div>
-    <div class="state"><span class="pill"><span class="dot ${dot}"></span>${esc(label)}</span></div>
-    <div class="actions">
-      ${r.draft ? `<a class="wa" href="/relances/${esc(r.id)}/atelier">${icon('chat', 16)} Continuer avec l’IA</a>` : send ? `<a class="wa" href="${esc(send)}" target="_blank" rel="noopener">${icon('chat', 16)} Envoyer le lien</a>` : `<button class="wa" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier le lien</button>`}
-      <button class="more" type="button" data-toggle aria-label="Voir le détail">${icon('chevron', 18)}</button>
-    </div>
-  </div>
-  <div class="detail">
-    <div>
-      ${r.pain ? `<h3>Sa douleur</h3><p>${esc(r.pain)}</p>` : '<h3>Sa douleur</h3><p class="note">Pas encore renseignée : la démo reste générique. <a href="/relances/' + esc(r.id) + '">La compléter</a></p>'}
-      ${scn ? `<h3>Son parcours</h3>${stepsList(r.scenario)}` : `<h3>Sa démo commence par</h3><p class="quote">${esc(r.moment_question)}</p>
-      <h3>Puis la campagne pour ${esc(r.audience)}</h3><p class="quote">${esc(r.campaign_question)}</p>${r.campaign_pitch ? `<p>${esc(r.campaign_pitch)}</p>` : ''}`}
-      ${r.report?.lemo_lines ? `<h3>Vu par LEMO</h3><p>${r.report.lemo_lines.slice(0, 3).map((l) => `<strong>${esc(l.label)} :</strong> ${esc(l.text)}`).join('<br>')}</p>` : ''}
-      ${r.report?.feedback ? `<h3>Son avis sur la démo</h3><p class="quote">${esc(r.report.feedback)}</p>` : ''}
-      <h3>Suivi</h3><p>${r.participants} participant${r.participants > 1 ? 's' : ''} · ${r.answers} retour${r.answers > 1 ? 's' : ''} complet${r.answers > 1 ? 's' : ''}</p>
-    </div>
-    <div>
-      <h3>Le lien</h3><p><code>${esc(link)}</code></p>
-      <div class="send"><a class="chip" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu de la page</a><button class="chip" type="button" data-copy="${esc(link)}">Copier le lien</button><a class="chip" href="/relances/${esc(r.id)}/atelier">Atelier IA</a><a class="chip" href="/relances/${esc(r.id)}/scenario">Étapes</a><a class="chip" href="/relances/${esc(r.id)}">Fiche</a></div>
-      ${r.phone ? '' : '<p class="note">Ajoutez son numéro pour l’envoyer depuis votre WhatsApp en une touche.</p>'}
-      <h3>Message d’envoi prêt</h3><p class="quote">${esc(invite(r))}</p>
-    </div>
-  </div>
-</article>`;
-  });
-  const body = `<style>.steps-mini{margin:6px 0 0 18px;font-size:14px}.steps-mini li{margin-top:8px}.steps-mini .k{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}.steps-mini .k-followup,.steps-mini .k-question,.steps-mini .k-buttons{color:#1A1A1A}.steps-mini .opts{color:var(--mute);font-size:13px}
-.newdemo{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:20px;background:#F7F8FF;border-color:#DADFFF}.newdemo p{color:#444;font-size:14px;margin-top:4px;max-width:560px}</style>
-  <div class="head"><div><h1>Relances</h1><p class="sub">Une démo sur mesure pour chaque compte, à envoyer juste après le rendez-vous.</p></div>
-    <a class="ghost" href="/relances/new">${icon('plus', 16)} Formulaire classique</a></div>
-  <form class="card newdemo" method="post" action="/relances/atelier"><div><strong>Nouvelle démo avec l’IA</strong><p>Dictez le rendez-vous et le parcours voulu (messages, boutons, relances). L’IA construit la démo, vous pose ses questions, puis vous donne le lien.</p></div>
-    <button class="wa" type="submit">${icon('chat', 16)} Créer avec l’IA</button></form>
-  <section class="people" style="margin-top:24px">${cards.join('') || '<div class="empty">Aucun compte pour l’instant.</div>'}</section>`;
-  const script = `(function(){
-  document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Lien copié'},function(){prompt('Lien',u)})})});
-  document.querySelectorAll('.person').forEach(function(p){var t=p.querySelector('[data-toggle]');if(t)t.addEventListener('click',function(){p.classList.toggle('open')})});
-})();`;
-  return shell({ company, active: 'relances', todo, title: 'Relances', body, script });
-}
 
 export function relanceFormView({ company, r = {}, error = '', todo, note = '', questions = [] }) {
   const f = (name, label, help = '', type = 'input', ph = '') => `<div class="field"><label for="${name}">${label}</label>
@@ -832,4 +741,106 @@ details.pv summary{cursor:pointer;font-weight:500;margin:16px 0 8px}
   document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Lien copié'},function(){prompt('Lien',u)})})});
 })();`;
   return shell({ company, active: 'relances', todo, title: 'Atelier', body, script });
+}
+
+// ---------- Cartes lisibles (Prospection et Relances) ----------
+const CARD_CSS = `<style>
+.intro{display:flex;gap:14px;align-items:flex-start;margin-top:18px;padding:14px 16px;border-radius:14px;background:#FFF8E6;border:1px solid #F3DFA6;font-size:14px;line-height:1.5}
+.intro b{font-weight:600}
+.linkbox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.linkbox code{font-size:14px;word-break:break-all;flex:1;min-width:200px}
+.tabs2{display:flex;gap:6px;flex-wrap:wrap;margin:22px 0 14px}
+.tabs2 a{border:1px solid var(--line);border-radius:99px;padding:6px 13px;font-size:13px;color:#333;text-decoration:none;background:#fff}
+.tabs2 a.on{background:#1A1A1A;color:#fff;border-color:#1A1A1A}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;align-items:start}
+.pc{border:1px solid var(--line);border-radius:16px;background:#fff;padding:16px;display:flex;flex-direction:column;gap:12px}
+.pc header{display:flex;gap:12px;align-items:center}
+.pc header .who{flex:1;min-width:0}.pc .name{font-weight:600;font-size:16px}.pc .meta{color:var(--mute);font-size:12.5px;margin-top:2px}
+.pc .lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
+.pc .q{font-size:14.5px;line-height:1.5;color:#222;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.pc .q.full{-webkit-line-clamp:unset}
+.pc .lemo{background:#F7F8FF;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5}
+.pc .lemo div+div{margin-top:3px}
+.pc .empty-c{color:var(--mute);font-size:14px}
+.pc footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
+.pc details summary{cursor:pointer;font-size:13px;color:#555}
+.pc details>div{margin-top:8px;font-size:13.5px;line-height:1.5}
+.pc .small{font-size:13px;padding:8px 12px}
+@media (max-width:700px){.cards{grid-template-columns:1fr}}
+</style>`;
+const CARD_SCRIPT = `(function(){
+  document.querySelectorAll('.pc .q').forEach(function(q){q.addEventListener('click',function(){q.classList.toggle('full')})});
+  document.querySelectorAll('[data-contacted]').forEach(function(a){a.addEventListener('click',function(){fetch('/early-adopters/'+a.getAttribute('data-contacted')+'/contacted',{method:'POST'})})});
+  document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Lien copié'},function(){prompt('Lien',u)})})});
+})();`;
+const lemoLines = (r) => (r?.lemo_lines || []).filter((l) => !/^d[ée]tail/i.test(l.label)).slice(0, 3);
+const lemoBlock = (r) => {
+  const lines = lemoLines(r);
+  return lines.length ? `<div class="lemo"><div class="lbl">Vu par LEMO</div>${lines.map((l) => `<div><strong>${esc(l.label)} :</strong> ${esc(l.text)}</div>`).join('')}</div>` : '';
+};
+const quoteBlock = (label, text) => (text ? `<div><div class="lbl">${esc(label)}</div><p class="q">${esc(text)}</p></div>` : '');
+
+function prospectCard(m) {
+  const r = m.report || {};
+  const [dot, label] = status(m);
+  const wa = m.phone && !m.opted_out_at ? `https://wa.me/${m.phone}?text=${encodeURIComponent(defaultMessage(m))}` : null;
+  const source = m.inviter ? `invité par ${esc(m.inviter)}` : 'lien d’invitation';
+  const camp = (m.campaigns || [])[0];
+  const done = camp ? camp.responses.filter((x) => x.state === 'done') : [];
+  return `<article class="pc">
+  <header><div class="avatar">${esc(initials(m.first_name))}</div><div class="who"><div class="name">${esc(m.first_name || 'Sans prénom')}</div><div class="meta">${esc(ago(m.updated_at))} · ${source}</div></div>
+    <span class="pill"><span class="dot ${dot}"></span>${esc(label)}</span></header>
+  ${m.opted_out_at ? '<p class="empty-c">A écrit STOP : réponses supprimées.</p>' : m.experience ? `${quoteBlock('Son moment', m.experience)}${quoteBlock('Sa réponse à la relance', m.blindspot)}${lemoBlock(r)}` : '<p class="empty-c">Pas encore de récit.</p>'}
+  ${camp ? `<details><summary>Sa campagne « ${esc(camp.title)} » : ${done.length} retour${done.length > 1 ? 's' : ''}</summary><div>${done.map((x, i) => `<p style="margin-top:6px"><strong>Retour ${i + 1}</strong><br>${lemoLines(x.analysis).map((l) => `${esc(l.label)} : ${esc(l.text)}`).join('<br>')}</p>`).join('') || 'Aucun retour pour l’instant.'}</div></details>` : ''}
+  ${wa ? `<footer><a class="wa small" href="${esc(wa)}" target="_blank" rel="noopener" data-contacted="${esc(m.id)}">${icon('chat', 16)} Écrire sur WhatsApp</a></footer>` : ''}
+</article>`;
+}
+
+export function prospectionView({ company, members, counts, filter, inviteUrl, todo = 0 }) {
+  const tabs = [['todo', 'À recontacter'], ['wip', 'En cours'], ['done', 'Contactés'], ['all', 'Tous']];
+  const body = `${CARD_CSS}
+  <div class="head"><div><h1>Prospection</h1><p class="sub">Les personnes arrivées par votre lien d’invitation.</p></div></div>
+  <div class="intro"><div><b>Des inconnus.</b> Vous n’avez jamais eu de contact avec ces personnes. Un mentor ou un contact transfère votre lien d’invitation à qui il veut : vous découvrez leur prénom et ce qu’elles racontent quand elles écrivent à LEMO.</div></div>
+  <div class="linkbox"><code>${esc(inviteUrl)}</code><button class="wa small" type="button" data-copy="${esc(inviteUrl)}">${icon('link', 16)} Copier le lien d’invitation</button></div>
+  <nav class="tabs2">${tabs.map(([k, l]) => `<a class="${filter === k ? 'on' : ''}" href="/prospection?f=${k}">${l} · ${counts[k] || 0}</a>`).join('')}</nav>
+  <section class="cards">${members.length ? members.map(prospectCard).join('') : '<div class="empty">Personne ici pour l’instant.</div>'}</section>`;
+  return shell({ company, active: 'prospection', todo, title: 'Prospection', body, script: CARD_SCRIPT });
+}
+
+function relanceCard(r, base, invite) {
+  const [dot, label] = relanceStatus(r);
+  const link = `${base}/r/${r.code}`;
+  const send = r.phone ? `https://wa.me/${r.phone}?text=${encodeURIComponent(invite(r))}` : null;
+  const scn = r.mode === 'scenario';
+  const rep = r.report || {};
+  const answers = Array.isArray(r.scenario_answers) ? r.scenario_answers : [];
+  const collected = answers.length
+    ? answers.map((a) => quoteBlock(a.when || 'Sa réponse', a.answer)).join('')
+    : `${quoteBlock('Son moment', r.experience)}${quoteBlock('Sa réponse à la relance', r.blindspot && !rep.feedback ? r.blindspot : null)}`;
+  const edit = r.draft || scn ? `/relances/${r.id}/atelier` : `/relances/${r.id}`;
+  return `<article class="pc">
+  <header><div class="avatar">${esc(initials(r.org))}</div><div class="who"><div class="name">${esc(r.org)}</div><div class="meta">${esc([r.first_name, r.role].filter(Boolean).join(' · ') || 'Contact à préciser')}</div></div>
+    <span class="pill"><span class="dot ${dot}"></span>${esc(label)}</span></header>
+  ${r.member_id && (answers.length || r.experience) ? `${collected}${lemoBlock(rep)}${rep.feedback ? quoteBlock('Son avis sur la démo', rep.feedback) : ''}` : `<p class="empty-c">${r.draft ? 'Démo en préparation avec l’IA.' : r.pain ? esc(r.pain) : 'Rien de reçu pour l’instant.'}</p>`}
+  <details><summary>Voir le message d’envoi et le parcours</summary><div>
+    <p class="q full" style="cursor:auto">${esc(invite(r))}</p>
+    ${scn ? stepsList(r.scenario) : `<p style="margin-top:8px"><strong>Sa question :</strong> ${esc(r.moment_question)}</p>`}
+  </div></details>
+  <footer>
+    ${r.draft ? `<a class="wa small" href="/relances/${esc(r.id)}/atelier">${icon('chat', 16)} Continuer avec l’IA</a>`
+      : send ? `<a class="wa small" href="${esc(send)}" target="_blank" rel="noopener">${icon('chat', 16)} Envoyer le lien</a>`
+      : `<button class="wa small" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier le lien</button>`}
+    <a class="ghost small" href="${esc(edit)}">Modifier</a>
+    ${r.draft ? '' : `<a class="ghost small" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu</a>`}
+  </footer>
+</article>`;
+}
+
+export function relancesView({ company, relances, todo, base, invite }) {
+  const body = `${CARD_CSS}<style>.steps-mini{margin:6px 0 0 18px;font-size:13.5px}.steps-mini li{margin-top:6px}.steps-mini .k{font-size:11px;font-weight:600;text-transform:uppercase;color:var(--mute)}.steps-mini .opts{color:var(--mute)}</style>
+  <div class="head"><div><h1>Relances</h1><p class="sub">Une démo préparée pour chaque compte, envoyée par vous.</p></div>
+    <form method="post" action="/relances/atelier"><button class="wa" type="submit">${icon('plus', 16)} Nouvelle relance</button></form></div>
+  <div class="intro"><div><b>Vos contacts.</b> Des personnes avec qui vous avez déjà échangé (rendez-vous, mail, relance sans réponse). Vous leur envoyez vous-même un lien préparé pour leur métier : elles vivent une expérience proche de celle de leur public. « Nouvelle relance » : vous dictez le compte à l’IA, elle construit la démo et vous donne le lien.</div></div>
+  <section class="cards" style="margin-top:20px">${relances.map((r) => relanceCard(r, base, invite)).join('') || '<div class="empty">Aucune relance pour l’instant.</div>'}</section>`;
+  return shell({ company, active: 'relances', todo, title: 'Relances', body, script: CARD_SCRIPT });
 }

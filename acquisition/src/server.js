@@ -10,7 +10,7 @@ import { buildReport } from './report.js';
 import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
-import { prospectionView, homeView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
+import { prospectionView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
 const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/LEMO
 import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT } from './relances.js';
 import { costReport } from './costs.js';
@@ -213,7 +213,7 @@ export function createApp() {
     loginAttempts.delete(ip);
     const secure = config.publicUrl.startsWith('https') ? '; Secure' : '';
     res.setHeader('Set-Cookie', `lemo_session=${encodeURIComponent(makeToken(c.id))}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200${secure}`);
-    res.redirect('/');
+    res.redirect('/prospection');
   });
   app.get('/logout', (_req, res) => {
     res.setHeader('Set-Cookie', 'lemo_session=; Path=/; Max-Age=0');
@@ -319,11 +319,13 @@ export function createApp() {
   });
 
   // CRM Early adopters : qui recontacter, avec un message WhatsApp prêt (mise en page dédiée, pensée pour le mobile).
+  // Prospection = inconnus : parcours d'invitation historique (/i) ou lien d'invitation générique (/r/LEMO).
+  const PROSPECT = `(m.track='prospection' or exists (select 1 from relances g where g.id=m.relance_id and g.generic))`;
   const MEMBER_FILTERS = {
-    todo: `m.track='prospection' and m.report is not null and m.contacted_at is null and m.opted_out_at is null`,
-    wip: `m.track='prospection' and m.report is null and m.opted_out_at is null`,
-    done: `m.track='prospection' and m.contacted_at is not null and m.opted_out_at is null`,
-    all: `m.track='prospection'`,
+    todo: `${PROSPECT} and m.report is not null and m.contacted_at is null and m.opted_out_at is null`,
+    wip: `${PROSPECT} and m.report is null and m.opted_out_at is null`,
+    done: `${PROSPECT} and m.contacted_at is not null and m.opted_out_at is null`,
+    all: PROSPECT,
   };
   // Personnes + leurs campagnes et retours (pour les fiches dépliables).
   async function loadMembers(where, limit = 300) {
@@ -344,19 +346,8 @@ export function createApp() {
     `select kind, count(distinct member_id)::int as people, count(*)::int as n from ab_events where variant=$1 group by kind`, [variant],
   )).map((r) => [r.kind, r]));
 
-  // Homepage : ce qui demande votre attention, prospection et relances réunies.
-  app.get('/', auth, async (req, res) => {
-    const stats = await one(`select
-      (select count(*)::int from members where report is not null and contacted_at is null and opted_out_at is null) as todo,
-      (select count(*)::int from members where track='prospection' and report is not null) as prospection_done,
-      (select count(*)::int from members where track='relance' and report is not null) as relance_done,
-      (select count(*)::int from relances) as accounts,
-      (select count(*)::int from campaigns) as campaigns,
-      (select count(*)::int from campaign_responses where state='done') as answers,
-      (select count(distinct member_id)::int from ab_events where kind='referent_click') as asked_lemo`);
-    const members = await loadMembers(`m.report is not null and m.contacted_at is null and m.opted_out_at is null`, 50);
-    res.send(homeView({ company: req.company, stats, members, todo: await todoCount(), inviteUrl: await mainInviteUrl(req) }));
-  });
+  // Plus de Homepage : tout commence par la Prospection.
+  app.get('/', auth, (_req, res) => res.redirect(302, '/prospection'));
   app.get('/early-adopters', auth, (req, res) => res.redirect(301, `/prospection${req.query.f ? `?f=${encodeURIComponent(req.query.f)}` : ''}`));
 
   // Lien d'invitation à copier : la démo générique /r/LEMO si elle existe, sinon le lien personnel du fondateur
@@ -372,21 +363,9 @@ export function createApp() {
   // Prospection : lien d'invitation -> secteur -> démo -> campagne (option B) -> retours.
   app.get('/prospection', auth, async (req, res) => {
     const filter = MEMBER_FILTERS[req.query.f] ? req.query.f : 'todo';
-    const base = await one(`select
-      (select count(*)::int from invite_events where kind='view') as views,
-      (select count(*)::int from invite_events where kind='continue') as continues,
-      (select count(*)::int from members where track='prospection') as hey,
-      (select count(*)::int from members where track='prospection' and sector is not null) as sector,
-      (select count(*)::int from members where track='prospection' and (experience is not null or opted_out_at is not null)) as told,
-      (select count(*)::int from members where track='prospection' and report is not null) as reported,
-      (select count(*)::int from members where invited_by is not null) as invited`);
-    const ev = await eventPeople('B');
-    const funnel = { ...base, created: ev.campaign_created?.people || 0, forwarded: ev.forward_click?.people || 0, started: ev.participant_start?.n || 0, answers: ev.participant_done?.n || 0, asked: ev.referent_click?.people || 0 };
-    const sectors = Object.fromEntries((await query(`select coalesce(sector,'aucun') as s, count(*)::int as n from members where track='prospection' group by 1`)).map((r) => [r.s, r.n]));
     const counts = await one(`select ${Object.entries(MEMBER_FILTERS).map(([k, w]) => `count(*) filter (where ${w})::int as ${k}`).join(', ')} from members m`);
     const members = await loadMembers(MEMBER_FILTERS[filter]);
-    const inviteUrl = await mainInviteUrl(req);
-    res.send(prospectionView({ company: req.company, funnel, sectors, members, counts, filter, inviteUrl }));
+    res.send(prospectionView({ company: req.company, members, counts, filter, inviteUrl: await mainInviteUrl(req), todo: counts.todo }));
   });
   // Ajouter des invitations à une personne (+1, +5). On reste en nombre limité : 100 au plus.
   app.post('/early-adopters/:id/invites', auth, async (req, res) => {
@@ -400,7 +379,7 @@ export function createApp() {
   });
 
   // ---------- Relances ----------
-  const todoCount = async () => (await one(`select count(*)::int as n from members where track='prospection' and report is not null and contacted_at is null and opted_out_at is null`)).n;
+  const todoCount = async () => (await one(`select count(*)::int as n from members m where ${MEMBER_FILTERS.todo}`)).n;
   app.get('/relances', auth, async (req, res) => {
     res.send(relancesView({ company: req.company, relances: await listRelances(), todo: await todoCount(), base: config.publicUrl, invite: relanceInvite }));
   });
