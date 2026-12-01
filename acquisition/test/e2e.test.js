@@ -896,9 +896,9 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
       'Hey LEMO, je souhaite tester le fonctionnement et l’analyse')`);
   const UA = { 'user-agent': 'Mozilla/5.0 (iPhone)' };
   const page = await fetch(`${base}/r/GENTST`, { headers: UA }).then((x) => x.text());
-  assert.match(page, /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
+  assert.match(page, /og:title" content="Florio vous invite à tester LEMO sur WhatsApp\."/);
   assert.match(page, /og:description" content="Une invitation privée\. Vivez la data émotionnelle en temps réel, en un message WhatsApp\."/);
-  assert.match(page, /Florio vous invite à tester<br>l’analyse émotionnelle LEMO<br>sur WhatsApp\./);
+  assert.match(page, /Florio vous invite à tester LEMO<br>sur WhatsApp\./);
   assert.match(page, /"relance":\{"code":"GENTST","name":"","text":"[^"]*"\}/, 'pas de prénom connu : la page le demande');
   assert.match(page, /placeholder="Votre prénom"/);
   const G = '33600999888';
@@ -952,7 +952,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.ok(share.includes(encodeURIComponent(`/r/LEMO/${m.invite_code}`)) || share.includes(encodeURIComponent(`/r/LEMO/`)), 'lien personnel');
   await query(`update relances set code='LEMO' where code='GENTST'`);
   const invPage = await fetch(`${base}/r/LEMO/${m.invite_code}`, { headers: UA }).then((x) => x.text());
-  assert.match(invPage, /og:title" content="Margot vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
+  assert.match(invPage, /og:title" content="Margot vous invite à tester LEMO sur WhatsApp\."/);
   assert.match(invPage, new RegExp(`"code":"LEMO ${m.invite_code}"`), 'le message prêt porte le code de Margot');
   const I1 = '33600555001';
   await say(I1, `Hey LEMO, je souhaite tester le fonctionnement et l’analyse (LEMO ${m.invite_code})`);
@@ -970,14 +970,14 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const pros = await fetch(`${base}/prospection?f=all`, { headers: { cookie: ck } }).then((x) => x.text());
   assert.ok(pros.includes(`data-copy="${config.publicUrl}/"`), 'le lien d’invitation est la racine de l’adresse publique');
-  assert.match(await fetch(`${base}/r/LEMO/INVITE`, { headers: UA }).then((x) => x.text()), /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
+  assert.match(await fetch(`${base}/r/LEMO/INVITE`, { headers: UA }).then((x) => x.text()), /og:title" content="Florio vous invite à tester LEMO sur WhatsApp\."/);
   // Racine de l'adresse publique = la démo ; toute autre adresse = entrée du CRM
   assert.equal((await fetch(`${base}/`, { redirect: 'manual' })).status, 302);
   const savedUrl = config.publicUrl;
   config.publicUrl = base;
   const root = await fetch(`${base}/`, { headers: UA }).then((x) => x.text());
   config.publicUrl = savedUrl;
-  assert.match(root, /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
+  assert.match(root, /og:title" content="Florio vous invite à tester LEMO sur WhatsApp\."/);
   assert.ok(root.includes(`og:url" content="${base}/"`));
   assert.match(pros, /<div class="lbl">Son moment<\/div><p>Ce matin, réunion tendue/);
   assert.match(pros, /invité par Margot Durand/);

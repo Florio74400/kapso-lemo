@@ -170,7 +170,8 @@ export function createApp() {
       const who = req.params.inviter ? await one('select invite_code, first_name from members where invite_code=$1', [String(req.params.inviter).toUpperCase()]) : null;
       inviterCode = who?.invite_code || null;
       const name = who ? String(who.first_name || '').trim().split(/\s+/)[0] : config.founderName;
-      r.landing_title = name ? `${name} vous invite à tester\nl’analyse émotionnelle LEMO\nsur WhatsApp.` : 'Vous avez reçu une invitation à tester\nl’analyse émotionnelle LEMO\nsur WhatsApp.';
+      // Titre court, sans « analyse » : un aperçu tronqué (notification) ne doit jamais couper sur « anal… ».
+      r.landing_title = name ? `${name} vous invite à tester LEMO\nsur WhatsApp.` : 'Vous avez reçu une invitation à tester LEMO\nsur WhatsApp.';
       r.preview_desc = 'Une invitation privée. Vivez la data émotionnelle en temps réel, en un message WhatsApp.';
     }
     const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(relanceText(r, inviterCode))}`;
