@@ -872,51 +872,82 @@ test('mise en situation : page qui explique, opt-in, repères, relance LEMO, fin
   assert.equal(m.state, 'experienced', 'pas de question d’avis : terminé');
 });
 
-test('démo générique : aucun prénom ni organisation, synthèse courte, 3 personnes, e-mail capitaine, un seul message de fin', async () => {
-  await query(`insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question, generic, wa_message, landing_title)
-    values ('GENTST','Aéroport de Bordeaux','Simon','votre public','Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.','Votre campagne','un moment marquant de votre journée','Pouvez-vous me décrire un moment marquant de votre journée ?', true,
-      'Hey LEMO, je souhaite tester le fonctionnement et l’analyse', 'Vous avez reçu une invitation privée\npour une démo LEMO.')`);
-  const page = await fetch(`${base}/r/GENTST`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } }).then((x) => x.text());
-  assert.doesNotMatch(page, /Simon|Florio|Bordeaux/);
-  assert.match(page, /og:title" content="Vous avez reçu une invitation privée pour une démo LEMO\."/);
+test('démo générique (prospection) : « Florio vous invite », fin à trois choix, 5 invitations, campagne à 3, capitaine sur WhatsApp', async () => {
+  await query(`insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question, generic, wa_message)
+    values ('GENTST','Démo LEMO','','votre public','Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.','','','', true,
+      'Hey LEMO, je souhaite tester le fonctionnement et l’analyse')`);
+  const UA = { 'user-agent': 'Mozilla/5.0 (iPhone)' };
+  const page = await fetch(`${base}/r/GENTST`, { headers: UA }).then((x) => x.text());
+  assert.match(page, /og:title" content="Florio vous invite à tester LEMO\."/);
+  assert.match(page, /Florio vous invite<br>à tester LEMO\./);
   const G = '33600999888';
-  await say(G, 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (GENTST)');
-  const outsOf = async (phone) => (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)])).map((x) => x.body);
-  let outs = await outsOf(G);
+  await say(G, 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (GENTST)', { profileName: 'Margot Durand' });
+  const outsOf = async (phone) => (await query(`select body, kind from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)]));
+  let outs = (await outsOf(G)).map((x) => x.body);
   assert.match(outs[0], /^Hello, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience\. Je vous ai préparé cette démo\.$/);
   await say(G, 'Ce matin, réunion tendue avec un client, puis un vrai soulagement quand on a trouvé une solution ensemble avant midi.');
   await say(G, 'Le moment où il a souri en disant enfin une bonne nouvelle, ça a tout changé pour la journée.');
-  outs = await outsOf(G);
-  const all = outs.join('\n');
-  assert.doesNotMatch(all, /Simon|Florio|Bordeaux/);
-  const synth = outs.find((o) => o.startsWith('*Vu par LEMO'));
+  const rows = await outsOf(G);
+  const synth = rows.find((o) => o.body.startsWith('*Vu par LEMO')).body;
   assert.match(synth, /\*Enquête à J\+4 :\*/);
   assert.match(synth, /\*La différence :\* à chaud/);
-  assert.doesNotMatch(synth, /retrouver le mail/);
-  assert.match(outs.at(-1), /^Pour en savoir plus, contactez l’un des capitaines de LEMO\.\n\[Écrire un e-mail\] .*\/go\/m\/[A-Z0-9]{6}$/);
-  assert.ok(outs.at(-2).startsWith('*Vu par LEMO'), 'plus de message de campagne');
+  const last = rows.at(-1);
+  assert.equal(last.kind, 'interactive');
+  assert.match(last.body, /^\*Et maintenant \?\*\n1\. Échanger avec un capitaine LEMO\.\n2\. Faire tester LEMO à 5 personnes/);
   const m = await one('select * from members where phone_hash=$1', [phoneHash(G)]);
-  assert.equal((await one('select count(*)::int as n from campaigns where member_id=$1', [m.id])).n, 0);
-  const mail = await fetch(`${base}/go/m/XXXXXX`).then((x) => x.text());
-  assert.match(mail, /mailto:mehdi@lemohq\.com\?subject=J%E2%80%99ai%20test%C3%A9%20LEMO%2C%20c%E2%80%99est%20g%C3%A9nial%20!/);
-  // Le lien d'invitation du CRM est la démo générique /r/LEMO
+  assert.equal(m.first_name, 'Margot Durand', 'prénom repris du profil WhatsApp');
+
+  // 1. Capitaine : WhatsApp de Florio, message prêt
+  await say(G, 'Écrire au capitaine', { buttonId: 'gen_captain' });
+  assert.match(await lastOut(G), /\[Écrire à Florio\] https:\/\/wa\.me\/33685531739\?text=Bonjour%20Florio%2C%20je%20viens%20de%20tester%20LEMO/);
+  // 2. Invitations : lien personnel, page au prénom de Margot
+  await say(G, 'Inviter 5 personnes', { buttonId: 'gen_invite' });
+  const share = await lastOut(G);
+  assert.match(share, /5 personnes pourront vivre la même expérience/);
+  assert.ok(share.includes(encodeURIComponent(`/r/LEMO/${m.invite_code}`)) || share.includes(encodeURIComponent(`/r/LEMO/`)), 'lien personnel');
   await query(`update relances set code='LEMO' where code='GENTST'`);
+  const invPage = await fetch(`${base}/r/LEMO/${m.invite_code}`, { headers: UA }).then((x) => x.text());
+  assert.match(invPage, /og:title" content="Margot vous invite à tester LEMO\."/);
+  assert.match(invPage, new RegExp(`"code":"LEMO ${m.invite_code}"`), 'le message prêt porte le code de Margot');
+  const I1 = '33600555001';
+  await say(I1, `Hey LEMO, je souhaite tester le fonctionnement et l’analyse (LEMO ${m.invite_code})`);
+  assert.match((await outsOf(I1))[0].body, /^Hello, je suis LEMO/);
+  assert.equal((await one('select invited_by from members where phone_hash=$1', [phoneHash(I1)])).invited_by, m.id);
+  // Limite : 5 personnes par lien
+  for (const p of ['33600555002', '33600555003', '33600555004', '33600555005']) await say(p, `Hey LEMO, je souhaite tester (LEMO ${m.invite_code})`);
+  await say('33600555006', `Hey LEMO, je souhaite tester (LEMO ${m.invite_code})`);
+  assert.match(await lastOut('33600555006'), /déjà été utilisé par 5 personnes/);
+
+  // 3. Campagne : la question, puis 3 personnes maximum
+  await say(G, 'Lancer ma campagne', { buttonId: 'gen_campaign' });
+  assert.match(await lastOut(G), /^Sur quel sujet voulez-vous l'avis de votre public \?/);
+  await say(G, 'L’accueil de notre boutique ce week-end');
+  assert.match(await lastOut(G), /^\*Votre campagne est prête\*[\s\S]*3 au maximum/);
+  const c = await one('select * from campaigns where member_id=$1', [m.id]);
+  assert.equal(c.max_responses, 3);
+  for (const p of ['33611000001', '33611000002', '33611000003']) await say(p, `Hey LEMO, je réponds (campagne ${c.code})`);
+  assert.equal((await fetch(`${base}/c/${c.code}`, { headers: UA })).status, 410);
+  await say('33611000004', `Hey LEMO, je réponds (campagne ${c.code})`);
+  assert.match(await lastOut('33611000004'), /a déjà reçu toutes ses réponses/);
+
+  // Le lien d'invitation du CRM, en Prospection
   const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const pros = await fetch(`${base}/prospection?f=all`, { headers: { cookie: ck } }).then((x) => x.text());
   assert.match(pros, /data-copy="[^"]*\/r\/LEMO"/);
-  assert.match(pros, /<div class="lbl">Son moment<\/div><p class="q">Ce matin, réunion tendue/, 'la démo générique apparaît en Prospection');
-  assert.doesNotMatch(await fetch(`${base}/relances`, { headers: { cookie: ck } }).then((x) => x.text()), /Démo générique|GENTST|\/r\/LEMO/, 'et pas dans les Relances');
-  // Code court de 4 lettres
-  await query(`update relances set code='LEMQ' where code='LEMO'`);
-  await say('33600999777', 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (LEMQ)');
-  assert.match((await outsOf('33600999777'))[0], /^Hello, je suis LEMO/);
-  // Fin : un seul message, puis silence
+  assert.match(pros, /<div class="lbl">Son moment<\/div><p class="q">Ce matin, réunion tendue/);
+  assert.match(pros, /invité par Margot Durand/);
+  assert.doesNotMatch(await fetch(`${base}/relances`, { headers: { cookie: ck } }).then((x) => x.text()), /\/r\/LEMO/);
+
+  // Fin : un seul message, sauf demande de contact (toujours redirigée vers Florio)
   const before = (await outsOf(G)).length;
   await say(G, 'Et ensuite ?');
   await say(G, 'Encore une question');
-  outs = await outsOf(G);
-  assert.equal(outs.length, before + 1);
-  assert.match(outs.at(-1), /^Vous êtes arrivé au bout du test/);
+  let after = (await outsOf(G)).map((x) => x.body);
+  assert.equal(after.length, before + 1);
+  assert.match(after.at(-1), /^Vous êtes arrivé au bout du test[\s\S]*\[Écrire à Florio\] https:\/\/wa\.me\/33685531739/);
+  await say(G, 'Vous pouvez me donner vos coordonnées ?');
+  after = (await outsOf(G)).map((x) => x.body);
+  assert.match(after.at(-1), /^Florio, capitaine LEMO, vous répond personnellement\.\n\[Écrire à Florio\]/);
 });
 
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {

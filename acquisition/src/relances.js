@@ -24,13 +24,19 @@ async function uniqueCode(table) {
 }
 
 // Message prérempli : « Hey LEMO, c'est Théo ! (ABC123) ». L'ancien format « (relance ABC123) » reste reconnu.
-// Démo générique : contact des capitaines LEMO par e-mail, campagne limitée à 3 personnes.
+// Démo générique (prospection) : fin à trois choix. Capitaine LEMO sur WhatsApp, 5 invitations, campagne à 3 personnes.
 export const CAPTAIN_EMAIL = 'mehdi@lemohq.com';
 export const CAPTAIN_SUBJECT = 'J’ai testé LEMO, c’est génial !';
-const GENERIC_INVITES = 3;
+export const CAPTAIN_WA = '33685531739'; // Florio, capitaine LEMO
+const CAPTAIN_TEXT = 'Bonjour Florio, je viens de tester LEMO, je trouve ça génial. Je souhaiterais avoir plus d’informations.';
+export const captainUrl = () => `https://wa.me/${CAPTAIN_WA}?text=${encodeURIComponent(CAPTAIN_TEXT)}`;
+const GENERIC_INVITES = 5; // invitations par personne
+export const GENERIC_CAMPAIGN_CAP = 3; // réponses par campagne
+const CONTACT_RE = /coordonn|contact|num[ée]ro|t[ée]l[ée]phone|appeler|joindre|mail|rendez-vous|rdv|parler/i;
+export const genericShareText = (code) => `Je viens de tester LEMO, l’analyse émotionnelle en temps réel sur WhatsApp. Testez-le vous aussi, ça prend deux minutes : ${config.publicUrl}/r/LEMO/${code}`;
 
-export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{4,6})\)/;
-export const relanceText = (r) => `${r.wa_message || `Hey LEMO, c'est ${r.first_name} !`} (${r.code})`;
+export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{4,6})(?:\s+([A-Z0-9]{6}))?\)/; // (CODE) ou (CODE INVITEUR)
+export const relanceText = (r, inviter = null) => `${r.wa_message || `Hey LEMO, c'est ${r.first_name} !`} (${r.code}${inviter ? ` ${inviter}` : ''})`;
 export async function relanceExists(code) {
   return Boolean(await one('select 1 from relances where code=$1', [String(code).toUpperCase()]));
 }
@@ -92,7 +98,7 @@ export async function listRelances() {
 }
 
 // ---------- Côté WhatsApp ----------
-export async function welcomeRelance(msg, code) {
+export async function welcomeRelance(msg, code, inviterCode = null) {
   if (!(await recordInbound(msg, { role: 'unknown' }))) return 'ignored:duplicate';
   const r = await one('select * from relances where code=$1', [String(code).toUpperCase()]);
   if (!r) {
@@ -105,12 +111,25 @@ export async function welcomeRelance(msg, code) {
     return 'relance_draft';
   }
   const hash = phoneHash(msg.phone);
+  // Lien d'invitation d'une personne (/r/LEMO/CODE) : 5 invitations au plus, puis le lien ne sert plus.
+  let inviter = null;
+  if (r.generic && inviterCode) {
+    inviter = await one('select id, invites_total from members where invite_code=$1 and phone_hash<>$2', [String(inviterCode).toUpperCase(), hash]);
+    const already = inviter && (await one('select 1 from members where phone_hash=$1 and invited_by=$2', [hash, inviter.id]));
+    if (inviter && !already) {
+      const { n } = await one('select count(*)::int as n from members where invited_by=$1', [inviter.id]);
+      if (n >= (inviter.invites_total || GENERIC_INVITES)) {
+        await reply(msg.phone, "Ce lien d'invitation a déjà été utilisé par 5 personnes. Demandez à la personne qui vous l'a envoyé de vous inviter autrement.");
+        return 'invite_full';
+      }
+    }
+  }
   await query(
-    `insert into members (phone_hash, phone, first_name, track, relance_id, invites_total, state, scenario_step, scenario_answers) values ($1,$2,$3,'relance',$4,$6,$5,null,'[]'::jsonb)
-     on conflict (phone_hash) do update set phone=excluded.phone, first_name=excluded.first_name, track='relance', relance_id=excluded.relance_id,
+    `insert into members (phone_hash, phone, first_name, track, relance_id, invites_total, state, scenario_step, scenario_answers, invited_by) values ($1,$2,$3,'relance',$4,$6,$5,null,'[]'::jsonb,$7)
+     on conflict (phone_hash) do update set phone=excluded.phone, first_name=excluded.first_name, track='relance', relance_id=excluded.relance_id, invited_by=coalesce(members.invited_by, excluded.invited_by),
        invites_total=excluded.invites_total, opted_out_at=null, sector=null, state=excluded.state,
        scenario_step=null, scenario_answers='[]'::jsonb, report=null, experience=null, followup=null, blindspot=null, updated_at=now()`,
-    [hash, msg.phone, r.generic ? msg.profileName || null : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? GENERIC_INVITES : 5],
+    [hash, msg.phone, r.generic ? msg.profileName || null : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? GENERIC_INVITES : 5, inviter?.id || null],
   );
   await query('delete from opt_outs where phone_hash=$1', [hash]);
   const m = await one('select * from members where phone_hash=$1', [hash]);
@@ -140,8 +159,12 @@ export async function relanceEnding(member, phone) {
   const r = await one('select * from relances where id=$1', [member.relance_id]);
   if (!r) return;
   if (r.generic) {
-    // Démo générique : pas de campagne pour l'instant, seulement le contact des capitaines.
-    await reply(phone, 'Pour en savoir plus, contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}` } });
+    // Démo générique : trois suites possibles, au choix (ou aucune).
+    await reply(
+      phone,
+      "*Et maintenant ?*\n1. Échanger avec un capitaine LEMO.\n2. Faire tester LEMO à 5 personnes de votre choix.\n3. Le faire vivre à votre public : posez votre question à 3 personnes, leurs retours arrivent ici.",
+      { buttons: [{ id: 'gen_captain', title: 'Écrire au capitaine' }, { id: 'gen_invite', title: 'Inviter 5 personnes' }, { id: 'gen_campaign', title: 'Lancer ma campagne' }] },
+    );
     return;
   }
   // Une campagne neuve à chaque démo terminée (une démo refaite ne reprend pas l'ancienne).
@@ -392,11 +415,50 @@ export async function validateDraft(id) {
 // Démo générique terminée : un seul message de fin, puis plus aucune réponse (chaque message envoyé coûte).
 export async function genericEnd(msg, member) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
-  // Une seule fois par démo (une démo refaite, par exemple pour un test, réaffiche le message).
+  const text = String((msg.kind === 'audio' ? msg.transcript : msg.body) || '');
+  const asksContact = CONTACT_RE.test(text);
+  // Une seule fois par démo, sauf si la personne demande à être mise en contact.
   const shown = await one(`select 1 from ab_events where member_id=$1 and kind='limit_shown'
     and created_at >= coalesce((select max(created_at) from ab_events where member_id=$1 and kind='relance_start'), 'epoch') limit 1`, [member.id]);
-  if (shown) return 'demo_finished_silent';
+  if (shown && !asksContact) return 'demo_finished_silent';
   await logEvent(member.id, 'R', 'limit_shown');
-  await reply(msg.phone, 'Vous êtes arrivé au bout du test : vous ne pouvez plus écrire de messages ici. Pour aller plus loin, contactez l’un des capitaines de LEMO.', { cta: { text: 'Écrire un e-mail', url: `${config.publicUrl}/go/m/${member.invite_code || ''}` } });
+  await reply(
+    msg.phone,
+    asksContact ? 'Florio, capitaine LEMO, vous répond personnellement.' : 'Vous êtes arrivé au bout du test : vous ne pouvez plus écrire de messages ici. Pour aller plus loin, Florio, capitaine LEMO, vous répond personnellement.',
+    { cta: { text: 'Écrire à Florio', url: captainUrl() } },
+  );
   return 'demo_finished';
+}
+
+// Les trois choix de fin de la démo générique.
+const CHOICES = { gen_captain: /capitaine/i, gen_invite: /inviter/i, gen_campaign: /campagne/i };
+export function genericChoiceOf(msg) {
+  if (msg.buttonId && CHOICES[msg.buttonId]) return msg.buttonId;
+  const t = String(msg.body || '').trim();
+  return t.length <= 25 ? Object.keys(CHOICES).find((k) => CHOICES[k].test(t)) || null : null;
+}
+export async function genericChoice(msg, member, choice) {
+  if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
+  await logEvent(member.id, 'R', choice);
+  if (choice === 'gen_captain') {
+    await reply(msg.phone, 'Florio, capitaine LEMO, vous répond personnellement.', { cta: { text: 'Écrire à Florio', url: captainUrl() } });
+    return 'generic_captain';
+  }
+  if (choice === 'gen_invite') {
+    const { n } = await one('select count(*)::int as n from members where invited_by=$1', [member.id]);
+    const left = Math.max(0, (member.invites_total || GENERIC_INVITES) - n);
+    if (!left) {
+      await reply(msg.phone, 'Vos 5 invitations ont toutes été utilisées. Merci de faire connaître LEMO !');
+      return 'generic_invite_full';
+    }
+    await reply(
+      msg.phone,
+      `Voici votre lien personnel : ${left} personne${left > 1 ? 's' : ''} pourront vivre la même expérience que vous. Touchez le bouton, choisissez-les, le message est prêt.`,
+      { cta: { text: 'Partager le lien', url: `https://wa.me/?text=${encodeURIComponent(genericShareText(member.invite_code))}`, footer: `${left} invitation${left > 1 ? 's' : ''} restante${left > 1 ? 's' : ''}` } },
+    );
+    return 'generic_invite';
+  }
+  await query(`update members set state='awaiting_campaign_topic', updated_at=now() where id=$1`, [member.id]);
+  await reply(msg.phone, "Sur quel sujet voulez-vous l'avis de votre public ?\n\nPar exemple : l'accueil de votre boutique ce week-end, la réunion d'équipe de ce matin. En une phrase, par écrit ou en vocal.");
+  return 'generic_campaign';
 }

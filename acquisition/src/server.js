@@ -139,20 +139,28 @@ export function createApp() {
     const c = await campaignByCode(req.params.code);
     if (!c) return res.status(404).send('Ce lien de campagne n’est plus valable.');
     const { n } = await one('select count(*)::int as n from campaign_responses where campaign_id=$1', [c.id]);
-    if (n >= (c.invites_total || 5)) return res.status(410).send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Campagne complète</title><p style="font-family:-apple-system,sans-serif;text-align:center;margin-top:40vh">Cette campagne a reçu toutes ses réponses. Merci !</p>');
+    if (n >= (c.max_responses || c.invites_total || 5)) return res.status(410).send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Campagne complète</title><p style="font-family:-apple-system,sans-serif;text-align:center;margin-top:40vh">Cette campagne a reçu toutes ses réponses. Merci !</p>');
     if (!isPreviewBot(req)) await logEvent(c.member_id, trackVariant(c), 'participant_open');
     const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(participantHello(c, c.leader))}`;
     res.send(campaignPage({ campaign: c, wa, base: config.publicUrl }));
   });
 
   // Lien de relance préparé pour un compte : « Bonjour David, Florio vous a préparé une démo LEMO ».
-  app.get('/r/:code', async (req, res) => {
+  app.get(['/r/:code', '/r/:code/:inviter'], async (req, res) => {
     const r = await one('select id, code, first_name, org, draft, generic, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
     if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
     if (r.draft) return res.status(404).send('Cette démo est en cours de préparation.');
     if (!isPreviewBot(req) && req.query.demo !== '1') await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);
-    const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(relanceText(r))}`;
-    res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: { ...r, wa_text: r.wa_message } }));
+    // Démo générique : « Florio vous invite à tester LEMO », ou le prénom de la personne dont c'est le lien (/r/LEMO/CODE).
+    let inviterCode = null;
+    if (r.generic) {
+      const who = req.params.inviter ? await one('select invite_code, first_name from members where invite_code=$1', [String(req.params.inviter).toUpperCase()]) : null;
+      inviterCode = who?.invite_code || null;
+      const name = who ? String(who.first_name || '').trim().split(/\s+/)[0] : config.founderName;
+      r.landing_title = name ? `${name} vous invite\nà tester LEMO.` : 'Vous avez reçu une invitation\nà tester LEMO.';
+    }
+    const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(relanceText(r, inviterCode))}`;
+    res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: { ...r, wa_text: inviterCode ? `${r.wa_message || ''}`.trim() : r.wa_message, inviter_code: inviterCode } }));
   });
 
   // Suivi de l'entonnoir : clic sur « Continuer » (le prénom n'est pas enregistré ici).
@@ -515,14 +523,14 @@ export function createApp() {
 }
 
 // Construit un payload identique à un webhook Kapso v2 "whatsapp.message.received".
-export function fakeInbound({ phone, text, audio = false, buttonId = null }) {
+export function fakeInbound({ phone, text, audio = false, buttonId = null, profileName = null }) {
   const id = `wamid.demo.${crypto.randomUUID()}`;
   const message = audio
     ? { id, timestamp: String(Math.floor(Date.now() / 1000)), type: 'audio', from: phone, audio: { id: 'media_demo' }, kapso: { direction: 'inbound', status: 'received', has_media: true, transcript: { text } } }
     : buttonId
       ? { id, timestamp: String(Math.floor(Date.now() / 1000)), type: 'interactive', from: phone, interactive: { type: 'button_reply', button_reply: { id: buttonId, title: text } }, kapso: { direction: 'inbound', status: 'received', content: text } }
       : { id, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', from: phone, text: { body: text }, kapso: { direction: 'inbound', status: 'received', has_media: false, content: text } };
-  return { message, conversation: { id: `conv_${phone}`, phone_number: phone, phone_number_id: config.kapsoPhoneNumberId || 'demo' }, is_new_conversation: false, phone_number_id: config.kapsoPhoneNumberId || 'demo' };
+  return { message, conversation: { id: `conv_${phone}`, phone_number: phone, contact_name: profileName, phone_number_id: config.kapsoPhoneNumberId || 'demo' }, is_new_conversation: false, phone_number_id: config.kapsoPhoneNumberId || 'demo' };
 }
 
 // Création du premier compte entreprise depuis les variables d'environnement

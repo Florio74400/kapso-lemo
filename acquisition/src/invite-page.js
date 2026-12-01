@@ -20,7 +20,7 @@ export function invitePage({ wa, waNumber = '', base, inviter, code = null, rela
   // Relance : on connaît déjà la personne, pas besoin de lui demander son prénom.
   const title = relance?.landing_title ? String(relance.landing_title).replace(/\s*\n\s*/g, ' ') : relance ? `${relance.first_name}, Florio vous a préparé une démo LEMO` : `${inviter} vous invite sur LEMO`;
   // JSON dans une balise script : on neutralise « < » pour qu'aucune valeur ne puisse fermer la balise.
-  const cfg = JSON.stringify({ wa, waNumber: String(waNumber), code: code || '', relance: relance ? { code: relance.code, name: relance.generic ? '' : relance.first_name, text: relance.wa_text || null } : null }).replace(/</g, '\\u003c');
+  const cfg = JSON.stringify({ wa, waNumber: String(waNumber), code: code || '', relance: relance ? { code: relance.inviter_code ? `${relance.code} ${relance.inviter_code}` : relance.code, name: relance.generic ? '' : relance.first_name, text: relance.wa_text || null } : null }).replace(/</g, '\\u003c');
   const lines = relance?.landing_lines ? String(relance.landing_lines).split('\n').map((l) => l.trim()).filter(Boolean) : [];
   return `<!doctype html>
 <html lang="fr">
@@ -36,7 +36,7 @@ export function invitePage({ wa, waNumber = '', base, inviter, code = null, rela
 <meta property="og:description" content="${esc(PREVIEW_DESC)}">
 <meta property="og:image" content="${esc(base)}/public/lemo-thumb.png?v=${THUMB_VERSION}">
 <meta property="og:image:width" content="200"><meta property="og:image:height" content="200">
-<meta property="og:url" content="${esc(base)}${relance ? `/r/${esc(relance.code)}` : `/i${code ? `/${esc(code)}` : ''}`}">
+<meta property="og:url" content="${esc(base)}${relance ? `/r/${esc(relance.code)}${relance.inviter_code ? `/${esc(relance.inviter_code)}` : ''}` : `/i${code ? `/${esc(code)}` : ''}`}">
 <meta name="twitter:card" content="summary">
 <link rel="preload" href="/public/montserrat.woff2" as="font" type="font/woff2" crossorigin>
 <style>

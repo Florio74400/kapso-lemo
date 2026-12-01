@@ -9,6 +9,7 @@ import { query, one } from './db.js';
 import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from './conversation.js';
 import { blindSpotQuestion, campaignDraft, campaignResponseAnalysis } from './llm.js';
 import { verifiedQuote } from './onboarding.js';
+import { GENERIC_CAMPAIGN_CAP } from './relances.js';
 
 const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900);
 const pause = (ms) => { keepTyping(); return new Promise((r) => setTimeout(r, ms)); }; // les « … » restent affichés entre deux messages
@@ -95,12 +96,12 @@ export function referentText(firstName) {
 
 // Participant qui réécrit après avoir répondu : un merci fixe, sans IA.
 export async function participantDone(phone) {
-  return one(`select r.id, c.register, m.first_name as leader from campaign_responses r join campaigns c on c.id=r.campaign_id join members m on m.id=c.member_id
+  return one(`select r.id, c.register, c.max_responses, m.first_name as leader from campaign_responses r join campaigns c on c.id=r.campaign_id join members m on m.id=c.member_id
     where r.phone_hash=$1 and r.state='done' order by r.completed_at desc limit 1`, [phoneHash(phone)]);
 }
 export async function participantAfter(msg, r) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
-  if (!r.leader) return 'participant_after_silent'; // démo générique : plus de réponse, pour ne pas consommer de crédits
+  if (!r.leader || r.max_responses) return 'participant_after_silent'; // démo générique : plus de réponse, pour ne pas consommer de crédits
   await reply(msg.phone, T(r, `Merci, ton retour a bien été transmis à ${r.leader}. Pour découvrir LEMO à ton tour, écris « Hey LEMO ».`, `Merci, votre retour a bien été transmis à ${r.leader}. Pour découvrir LEMO à votre tour, écrivez « Hey LEMO ».`));
   return 'participant_after';
 }
@@ -124,6 +125,8 @@ export async function receiveTopic(msg, member) {
     return 'campaign_unreadable';
   }
   const draft = { ...(await campaignDraft({ leaderName: member.first_name, topic })), register: 'vous' };
+  const generic = Boolean(member.relance_id && (await one('select generic from relances where id=$1', [member.relance_id]))?.generic);
+  const cap = generic ? GENERIC_CAMPAIGN_CAP : null;
   let code = null;
   for (let i = 0; !code && i < 5; i++) {
     const c = newCode();
@@ -131,12 +134,12 @@ export async function receiveTopic(msg, member) {
   }
   const forward = forwardMessage({ leader: member.first_name, register: draft.register, subject: draft.subject, code });
   await query(
-    `insert into campaigns (code, member_id, topic, title, subject, register, question, forward_message) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [code, member.id, topic, draft.title, draft.subject, draft.register, draft.question, forward],
+    `insert into campaigns (code, member_id, topic, title, subject, register, question, forward_message, max_responses) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [code, member.id, topic, draft.title, draft.subject, draft.register, draft.question, forward, cap],
   );
   await query(`update members set state='experienced', updated_at=now() where id=$1`, [member.id]);
-  await logEvent(member.id, 'B', 'campaign_created');
-  const n = member.invites_total;
+  await logEvent(member.id, generic ? 'R' : 'B', 'campaign_created');
+  const n = cap || member.invites_total;
   await reply(
     msg.phone,
     `*Votre campagne est prête*\n*Sujet :* ${draft.title}\n*La question :* « ${draft.question} »\n\nTouchez le bouton et choisissez une ou plusieurs personnes, ${n} au maximum : le message est prêt. Les premiers retours arrivent en quelques minutes, ici, sans leur numéro.`,
@@ -171,7 +174,7 @@ export async function campaignByCode(code) {
 
 export async function participantInProgress(phone) {
   return one(
-    `select r.*, c.code, c.question, c.topic, c.register, c.title, c.member_id, m.first_name as leader, m.track
+    `select r.*, c.code, c.question, c.topic, c.register, c.title, c.member_id, c.max_responses, m.first_name as leader, m.track
      from campaign_responses r join campaigns c on c.id=r.campaign_id join members m on m.id=c.member_id
      where r.phone_hash=$1 and r.state in ('awaiting_answer','awaiting_followup') order by r.created_at desc limit 1`,
     [phoneHash(phone)],
@@ -189,7 +192,7 @@ export async function participantStart(msg, code) {
   const existing = await one('select * from campaign_responses where campaign_id=$1 and phone_hash=$2', [c.id, hash]);
   if (!existing) {
     const { n } = await one(`select count(*)::int as n from campaign_responses where campaign_id=$1`, [c.id]);
-    if (n >= c.invites_total) {
+    if (n >= (c.max_responses || c.invites_total)) {
       await reply(msg.phone, `Merci ! ${c.leader ? `La campagne de ${c.leader}` : 'Cette campagne'} a déjà reçu toutes ses réponses.`);
       return 'campaign_full';
     }
@@ -236,7 +239,7 @@ export async function participantAnswer(msg, r) {
     T(
       r,
       `Merci, ton retour est transmis à ${r.leader}. LEMO est en accès sur invitation : pour le vivre à ton tour, écris « Hey LEMO ».`,
-      r.leader ? `Merci, votre retour est transmis à ${r.leader}. LEMO est en accès sur invitation : pour le vivre à votre tour, écrivez « Hey LEMO ».` : 'Merci, votre retour est transmis. Bonne journée !',
+      r.max_responses ? `Merci, votre retour est transmis${r.leader ? ` à ${r.leader}` : ''}. Bonne journée !` : r.leader ? `Merci, votre retour est transmis à ${r.leader}. LEMO est en accès sur invitation : pour le vivre à votre tour, écrivez « Hey LEMO ».` : 'Merci, votre retour est transmis. Bonne journée !',
     ),
   );
   await notifyLeader(r, report);

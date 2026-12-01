@@ -146,7 +146,7 @@ async function route(msg) {
   if (campaignCode) return campaigns.participantStart(msg, campaignCode);
   // Relance : lien préparé par le fondateur pour un compte (« … (relance ABC123) »)
   const relanceMatch = text.match(relances.RELANCE_RE);
-  if (relanceMatch && (/relance/i.test(relanceMatch[0]) || (await relances.relanceExists(relanceMatch[1])))) return relances.welcomeRelance(msg, relanceMatch[1]);
+  if (relanceMatch && (/relance/i.test(relanceMatch[0]) || (await relances.relanceExists(relanceMatch[1])))) return relances.welcomeRelance(msg, relanceMatch[1], relanceMatch[2]);
   // Accueil des early adopters (« Hey LEMO, c'est Florio ! »), puis leur première expérience
   if (onboarding.HEY_RE.test(text)) {
     // Une seule démo par personne (le fondateur peut recommencer pour ses tests)
@@ -170,7 +170,11 @@ async function route(msg) {
     const member = await onboarding.memberByPhone(msg.phone);
     if (member && (await campaigns.wantsCampaign(msg, member))) return campaigns.startCampaign(msg, member);
     // Démo terminée : message de fin fixe, plus d'IA
-    if (member?.state === 'experienced' && member.invite_code) return (await isGeneric(member)) ? relances.genericEnd(msg, member) : campaigns.endOfDemo(msg, member);
+    if (member?.state === 'experienced' && member.invite_code && (await isGeneric(member))) {
+      const choice = relances.genericChoiceOf(msg);
+      return choice ? relances.genericChoice(msg, member, choice) : relances.genericEnd(msg, member);
+    }
+    if (member?.state === 'experienced' && member.invite_code) return campaigns.endOfDemo(msg, member);
     const after = await campaigns.participantDone(msg.phone);
     if (after) return campaigns.participantAfter(msg, after);
   }
