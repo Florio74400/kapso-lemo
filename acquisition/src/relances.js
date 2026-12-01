@@ -496,6 +496,11 @@ export function genericChoiceOf(msg) {
   const t = String(msg.body || '').trim();
   return t.length <= 25 ? Object.keys(CHOICES).find((k) => CHOICES[k].test(t)) || null : null;
 }
+export async function staleChoice(msg) {
+  if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
+  await reply(msg.phone, `Cette démo n'est plus active. Pour la refaire : ${config.publicUrl}`);
+  return 'generic_stale';
+}
 export async function genericChoice(msg, member, choice) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
   await logEvent(member.id, 'R', choice);

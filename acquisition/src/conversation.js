@@ -176,6 +176,8 @@ async function route(msg) {
       return choice ? relances.genericChoice(msg, member, choice) : relances.genericEnd(msg, member);
     }
     if (member?.state === 'experienced' && member.invite_code) return campaigns.endOfDemo(msg, member);
+    // Bouton de fin de démo touché alors que la démo n'existe plus (fiche effacée) : on renvoie vers le lien de démo.
+    if (/^gen_/.test(msg.buttonId || '')) return relances.staleChoice(msg);
     const after = await campaigns.participantDone(msg.phone);
     if (after) return campaigns.participantAfter(msg, after);
   }

@@ -978,6 +978,9 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.match(pros, /Demande à être recontacté \(/);
   assert.doesNotMatch(await fetch(`${base}/relances`, { headers: { cookie: ck } }).then((x) => x.text()), /\/r\/LEMO/);
 
+  // Bouton de fin touché après effacement de la fiche : renvoi vers la démo, pas l'assistant dirigeant
+  await say('33600777999', 'Inviter 3 testeurs', { buttonId: 'gen_invite' });
+  assert.match(await lastOut('33600777999'), /^Cette démo n'est plus active\. Pour la refaire : /);
   // Fin : un seul message, sauf demande de contact (toujours redirigée vers Florio)
   const before = (await outsOf(G)).length;
   await say(G, 'Créer une campagne'); // plus de campagne : message de fin, rien d'autre
