@@ -834,10 +834,11 @@ function prospectRow(m) {
   const source = m.inviter ? `invité par ${esc(m.inviter)}` : 'lien d’invitation';
   const camp = (m.campaigns || [])[0];
   const done = camp ? camp.responses.filter((x) => x.state === 'done') : [];
-  const snippet = m.opted_out_at ? 'A écrit STOP' : m.experience || 'Démo en cours, pas encore de récit';
+  const snippet = m.opted_out_at ? 'A écrit STOP' : m.wants_contact_at && !m.contacted_at ? 'Demande à être recontacté' : m.experience || 'Démo en cours, pas encore de récit';
   const detail = `<div class="hd"><b>${esc(m.first_name || 'Sans prénom')}</b>${pill(k)}</div>
     <div class="src" style="color:var(--mute);font-size:12.5px;margin-top:4px">${esc(ago(m.updated_at))} · ${source}${m.phone ? ` · ${esc(phoneFmt(m.phone))}` : ''}</div>
     ${m.opted_out_at ? '<p style="margin-top:14px">A écrit STOP : réponses supprimées, ne plus contacter.</p>' : ''}
+    ${m.wants_contact_at && !m.opted_out_at ? `<p style="margin-top:14px;background:#FDEBD8;color:#A4480B;border-radius:10px;padding:8px 12px;font-weight:600">Demande à être recontacté (${esc(ago(m.wants_contact_at))})</p>` : ''}
     ${m.experience ? `<div class="lbl">Son moment</div><p>${esc(m.experience)}</p>` : ''}
     ${m.blindspot ? `<div class="lbl">${esc(m.followup || 'Relance')}</div><p>${esc(m.blindspot)}</p>` : ''}
     ${lines.length ? `<div class="lemo"><div class="lbl" style="margin-top:0">Vu par LEMO</div>${lines.map((l) => `<div><strong>${esc(l.label)} :</strong> ${esc(l.text)}</div>`).join('')}</div>` : ''}

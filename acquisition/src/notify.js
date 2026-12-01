@@ -18,6 +18,12 @@ export async function notifyDemoStarted({ firstName, org }) {
   return send({ title, body: `${firstName || 'Votre contact'} vient d'ouvrir la démo sur WhatsApp.`, link: `${config.publicUrl}/relances`, tag: 'eyes' });
 }
 
+// Démo générique : la personne a demandé à être recontactée (son numéro est sur sa fiche).
+export async function notifyContactRequest({ firstName }) {
+  const title = `Démo LEMO : ${firstName || 'quelqu’un'} veut être recontacté`;
+  return send({ title, body: `${firstName || 'Quelqu’un'} a demandé à être recontacté par la team LEMO. Son numéro est sur sa fiche dans Prospection.`, link: `${config.publicUrl}/prospection`, tag: 'telephone_receiver' });
+}
+
 async function send({ title, body, link, tag }) {
   const jobs = [];
   if (process.env.NTFY_TOPIC) {

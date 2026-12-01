@@ -8,7 +8,7 @@ import { config } from './config.js';
 import { query, one } from './db.js';
 import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from './conversation.js';
 import { relanceDraft, scenarioDraft, scenarioReport, relanceFill, relanceStudio, blindSpotQuestion } from './llm.js';
-import { notifyNewFeedback, notifyDemoStarted } from './notify.js';
+import { notifyNewFeedback, notifyDemoStarted, notifyContactRequest } from './notify.js';
 import { forwardMessage, logEvent } from './campaigns.js';
 
 const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900);
@@ -150,8 +150,7 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     return 'scenario_welcome';
   }
   const lines = r.generic ? [
-    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO.\nPendant deux minutes, vous allez découvrir ce que recevrait l'un de vos clients sur WhatsApp.`,
-    "Pour essayer, pensez à une situation récente où vous étiez vous-même client. Un passage en magasin, un repas au restaurant, un appel à un service client…\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._",
+    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO. Pour cette démo, imaginez que le patron du dernier restaurant où vous avez mangé m’a confié une mission.\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._`,
     r.moment_question,
   ] : [
     `Bonjour ${r.first_name}. Je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Florio vous a préparé cette démo pour ${r.org}.`,
@@ -173,8 +172,8 @@ export async function relanceEnding(member, phone) {
     // Démo générique : trois suites possibles, au choix (ou aucune).
     await reply(
       phone,
-      'Échangez avec la team LEMO, ou invitez 3 personnes à tester.',
-      { buttons: [{ id: 'gen_captain', title: 'Contacter team LEMO' }, { id: 'gen_invite', title: 'Inviter 3 testeurs' }] },
+      'Vous pouvez être recontacté par la team LEMO, ou inviter 3 personnes à tester.',
+      { buttons: [{ id: 'gen_captain', title: 'Être recontacté' }, { id: 'gen_invite', title: 'Inviter 3 testeurs' }] },
     );
     return;
   }
@@ -491,7 +490,7 @@ export async function genericEnd(msg, member) {
 }
 
 // Les deux choix de fin de la démo générique (plus de campagne).
-const CHOICES = { gen_captain: /capitaine|team|contacter/i, gen_invite: /inviter|testeur/i };
+const CHOICES = { gen_captain: /capitaine|team|contacter|recontact/i, gen_invite: /inviter|testeur/i };
 export function genericChoiceOf(msg) {
   if (msg.buttonId && CHOICES[msg.buttonId]) return msg.buttonId;
   const t = String(msg.body || '').trim();
@@ -501,7 +500,9 @@ export async function genericChoice(msg, member, choice) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
   await logEvent(member.id, 'R', choice);
   if (choice === 'gen_captain') {
-    await reply(msg.phone, 'Florio, de la team LEMO, vous répond personnellement.', { cta: { text: 'Écrire à Florio', url: captainUrl() } });
+    await query('update members set wants_contact_at=coalesce(wants_contact_at, now()), updated_at=now() where id=$1', [member.id]);
+    await reply(msg.phone, 'Florio, de la team LEMO, va prendre contact avec vous.');
+    notifyContactRequest({ firstName: member.first_name }).catch((e) => console.error('[alerte]', e.message));
     return 'generic_captain';
   }
   if (choice === 'gen_invite') {

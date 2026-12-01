@@ -900,9 +900,9 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   await say(G, 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (GENTST)', { profileName: 'Margot Durand' });
   const outsOf = async (phone) => (await query(`select body, kind from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)]));
   let outs = (await outsOf(G)).map((x) => x.body);
-  assert.equal(outs.length, 3, 'trois messages d’accueil');
-  assert.equal(outs[0], "Bonjour Margot, je suis LEMO.\nPendant deux minutes, vous allez découvrir ce que recevrait l'un de vos clients sur WhatsApp.");
-  assert.match(outs[1], /^Pour essayer, pensez à une situation récente où vous étiez vous-même client\./);
+  assert.equal(outs.length, 2, 'deux messages d’accueil');
+  assert.match(outs[0], /^Bonjour Margot, je suis LEMO\. Pour cette démo, imaginez que le patron du dernier restaurant où vous avez mangé m’a confié une mission\.\n\n_Vos réponses restent confidentielles/);
+  assert.equal(outs[1], 'Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.');
   // Récit trop court : relance, puis une relance de plus (pas d'exemple inventé)
   await say(G, 'Bof, la boulangerie.');
   assert.match(await lastOut(G), /_Conseil : le vocal est le plus simple et le plus rapide\._$/);
@@ -920,14 +920,15 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.match(synth, /\*La différence :\* à chaud/);
   const last = rows.at(-1);
   assert.equal(last.kind, 'interactive');
-  assert.equal(last.body, 'Échangez avec la team LEMO, ou invitez 3 personnes à tester.');
+  assert.equal(last.body, 'Vous pouvez être recontacté par la team LEMO, ou inviter 3 personnes à tester.');
   assert.doesNotMatch(rows.map((x) => x.body).join('\n'), /capitaine/i);
   const m = await one('select * from members where phone_hash=$1', [phoneHash(G)]);
   assert.equal(m.first_name, 'Margot Durand', 'prénom repris du profil WhatsApp');
 
-  // 1. Capitaine : WhatsApp de Florio, message prêt
-  await say(G, 'Contacter team LEMO', { buttonId: 'gen_captain' });
-  assert.match(await lastOut(G), /\[Écrire à Florio\] https:\/\/wa\.me\/33685531739\?text=Bonjour%20Florio%2C%20je%20viens%20de%20tester%20LEMO/);
+  // 1. Être recontacté : Florio prend contact, la fiche le signale
+  await say(G, 'Être recontacté', { buttonId: 'gen_captain' });
+  assert.equal(await lastOut(G), 'Florio, de la team LEMO, va prendre contact avec vous.');
+  assert.ok((await one('select wants_contact_at from members where phone_hash=$1', [phoneHash(G)])).wants_contact_at, 'demande de contact enregistrée');
   // 2. Invitations : lien personnel, page au prénom de Margot
   await say(G, 'Inviter 3 testeurs', { buttonId: 'gen_invite' });
   const share = await lastOut(G);
@@ -959,6 +960,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.match(await fetch(`${base}/r/LEMO/INVITE`, { headers: UA }).then((x) => x.text()), /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
   assert.match(pros, /<div class="lbl">Son moment<\/div><p>Ce matin, réunion tendue/);
   assert.match(pros, /invité par Margot Durand/);
+  assert.match(pros, /Demande à être recontacté \(/);
   assert.doesNotMatch(await fetch(`${base}/relances`, { headers: { cookie: ck } }).then((x) => x.text()), /\/r\/LEMO/);
 
   // Fin : un seul message, sauf demande de contact (toujours redirigée vers Florio)
