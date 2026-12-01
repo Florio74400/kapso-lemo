@@ -901,8 +901,8 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   const outsOf = async (phone) => (await query(`select body, kind from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)]));
   let outs = (await outsOf(G)).map((x) => x.body);
   assert.equal(outs.length, 3, 'trois messages d’accueil');
-  assert.equal(outs[0], 'Bonjour Margot, je suis LEMO.');
-  assert.match(outs[1], /^Pendant deux minutes, vous allez découvrir ce que recevrait l'un de vos clients sur WhatsApp\. Mettez-vous dans la peau d'un client/);
+  assert.equal(outs[0], "Bonjour Margot, je suis LEMO.\nPendant deux minutes, vous allez découvrir ce que recevrait l'un de vos clients sur WhatsApp.");
+  assert.match(outs[1], /^Pour essayer, pensez à une situation récente où vous étiez vous-même client\./);
   // Récit trop court : relance, puis une relance de plus (pas d'exemple inventé)
   await say(G, 'Bof, la boulangerie.');
   assert.match(await lastOut(G), /_Conseil : le vocal est le plus simple et le plus rapide\._$/);

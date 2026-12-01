@@ -150,8 +150,8 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     return 'scenario_welcome';
   }
   const lines = r.generic ? [
-    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO.`,
-    "Pendant deux minutes, vous allez découvrir ce que recevrait l'un de vos clients sur WhatsApp. Mettez-vous dans la peau d'un client : pensez à une situation récente où vous étiez vous-même client. Un passage en magasin, un repas au restaurant, un appel à un service client…\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._",
+    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO.\nPendant deux minutes, vous allez découvrir ce que recevrait l'un de vos clients sur WhatsApp.`,
+    "Pour essayer, pensez à une situation récente où vous étiez vous-même client. Un passage en magasin, un repas au restaurant, un appel à un service client…\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._",
     r.moment_question,
   ] : [
     `Bonjour ${r.first_name}. Je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Florio vous a préparé cette démo pour ${r.org}.`,
