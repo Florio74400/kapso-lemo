@@ -992,6 +992,25 @@ test('scénario : choix multiples (« 1 et 4 »), confirmation, alerte, retour l
   assert.match(end, /\*Son choix :\* Chamonix ↔ Sallanches, Annemasse/);
 });
 
+test('scénario : formulaire WhatsApp (cases à cocher) et bouton « Prévenir un usager »', async () => {
+  const opts = ['Chamonix ↔ Sallanches', 'Sallanches ↔ Bonneville', 'Bonneville ↔ Annemasse', 'Annemasse ↔ Valserhône', 'Tunnel du Mont-Blanc ↔ Italie'];
+  await query(`insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question, mode, scenario_ready, outro, scenario)
+    values ('FLOTST','ATMB','Céline','les usagers','','','','','scenario',true,'*Sans LEMO :* rien.',$1)`,
+    [JSON.stringify([
+      { when: '', kind: 'multi', text: 'Choisissez vos trajets.', options: opts, flow: { id: '1163503899466170', cta: 'Choisir mes trajets', screen: 'TRAJETS', field: 'trajets' } },
+      { when: '', kind: 'question', text: '*Alerte trafic* Éboulement. Un retour ? Répondez ici.', options: [], cta: { text: 'Prévenir un usager', share: 'Alerte ATMB : éboulement. Recevez l’info trafic : {link}' } },
+    ])]);
+  const F = '33600456123';
+  await say(F, 'Bonjour (FLOTST)');
+  let last = await one(`select kind, body from messages where phone_hash=$1 and direction='out' order by seq desc limit 1`, [phoneHash(F)]);
+  assert.equal(last.kind, 'interactive');
+  assert.equal(last.body, 'Choisissez vos trajets.\n[Choisir mes trajets]');
+  await say(F, '', { flow: { trajets: ['1', '5'], flow_token: 'x' } });
+  const outs = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(F)])).map((x) => x.body);
+  assert.ok(outs.includes(`C'est noté. Vous suivez :\n• ${opts[0]}\n• ${opts[4]}`));
+  assert.match(outs.at(-1), /\[Prévenir un usager\] https:\/\/wa\.me\/\?text=Alerte%20ATMB.*%2Fr%2FFLOTST$/);
+});
+
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {
   const { costMicroUsd } = await import('../src/llm.js');
   // Opus 5.5 : 4 $ / M jetons lus, 20 $ / M écrits -> 1 000 lus + 500 écrits = 0,014 $

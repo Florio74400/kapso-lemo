@@ -526,10 +526,12 @@ export function createApp() {
 }
 
 // Construit un payload identique à un webhook Kapso v2 "whatsapp.message.received".
-export function fakeInbound({ phone, text, audio = false, buttonId = null, profileName = null }) {
+export function fakeInbound({ phone, text, audio = false, buttonId = null, profileName = null, flow = null }) {
   const id = `wamid.demo.${crypto.randomUUID()}`;
   const message = audio
     ? { id, timestamp: String(Math.floor(Date.now() / 1000)), type: 'audio', from: phone, audio: { id: 'media_demo' }, kapso: { direction: 'inbound', status: 'received', has_media: true, transcript: { text } } }
+    : flow
+      ? { id, timestamp: String(Math.floor(Date.now() / 1000)), type: 'interactive', from: phone, interactive: { type: 'nfm_reply', nfm_reply: { name: 'flow', body: 'Sent', response_json: JSON.stringify(flow) } }, kapso: { direction: 'inbound', status: 'received' } }
     : buttonId
       ? { id, timestamp: String(Math.floor(Date.now() / 1000)), type: 'interactive', from: phone, interactive: { type: 'button_reply', button_reply: { id: buttonId, title: text } }, kapso: { direction: 'inbound', status: 'received', content: text } }
       : { id, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', from: phone, text: { body: text }, kapso: { direction: 'inbound', status: 'received', has_media: false, content: text } };

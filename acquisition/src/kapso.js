@@ -88,6 +88,20 @@ export async function sendCtaUrl(to, body, displayText, url, footer) {
   });
 }
 
+// Formulaire WhatsApp (Flow) publié : par exemple des cases à cocher. Réponse reçue en « nfm_reply ».
+export async function sendFlow(to, body, { id, cta, screen, token = 'lemo' }) {
+  if (!kapsoLive()) return { simulated: true };
+  return post({
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'flow',
+      body: { text: body },
+      action: { name: 'flow', parameters: { flow_message_version: '3', flow_token: token, flow_id: id, flow_cta: String(cta || 'Ouvrir').slice(0, 20), flow_action: 'navigate', flow_action_payload: { screen } } },
+    },
+  });
+}
+
 // Image par lien public (PNG/JPEG), avec légende.
 export async function sendImage(to, link, caption) {
   if (!kapsoLive()) return { simulated: true };
@@ -124,12 +138,19 @@ export function extractMessages(payload) {
     let body = null;
     let transcript = null;
     let buttonId = null;
+    let flow = null;
     if (m.type === 'text') {
       kind = 'text';
       body = m.text?.body ?? k.content ?? '';
     } else if (m.type === 'audio') {
       kind = 'audio';
       transcript = k.transcript?.text || null; // transcription native Kapso
+    } else if (m.type === 'interactive' && m.interactive?.type === 'nfm_reply') {
+      // Réponse à un formulaire (Flow) : les champs arrivent en JSON.
+      kind = 'interactive';
+      buttonId = 'nfm_reply';
+      try { flow = JSON.parse(m.interactive.nfm_reply?.response_json || '{}'); } catch { flow = {}; }
+      body = k.content || 'Formulaire envoyé';
     } else if (m.type === 'interactive') {
       kind = 'interactive';
       buttonId = m.interactive?.button_reply?.id || m.interactive?.list_reply?.id || null;
@@ -151,6 +172,7 @@ export function extractMessages(payload) {
       body,
       transcript,
       buttonId,
+      flow,
     });
   }
   return out;

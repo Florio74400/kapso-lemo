@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { config, llmMode } from './config.js';
 import { query, one } from './db.js';
-import { sendText, sendButtons, sendList, sendCtaUrl, showTyping, sendReaction } from './kapso.js';
+import { sendText, sendButtons, sendList, sendCtaUrl, sendFlow, showTyping, sendReaction } from './kapso.js';
 import * as alerts from './alerts.js';
 import * as onboarding from './onboarding.js';
 import * as campaigns from './campaigns.js';
@@ -45,13 +45,14 @@ export async function drainQueues() {
 }
 
 // --- Envoi + journalisation
-export async function reply(phone, body, { sessionId = null, companyId = null, buttons = null, list = null, cta = null } = {}) {
+export async function reply(phone, body, { sessionId = null, companyId = null, buttons = null, list = null, cta = null, flow = null } = {}) {
   await query(
     `insert into messages (session_id, company_id, direction, role, phone_hash, kind, body) values ($1,$2,'out','lemo',$3,$4,$5)`,
-    [sessionId, companyId, phoneHash(phone), buttons || list || cta ? 'interactive' : 'text', cta ? `${body}\n[${cta.text}] ${cta.url}` : body],
+    [sessionId, companyId, phoneHash(phone), buttons || list || cta || flow ? 'interactive' : 'text', cta ? `${body}\n[${cta.text}] ${cta.url}` : flow ? `${body}\n[${flow.cta}]` : body],
   );
   try {
     if (cta) await sendCtaUrl(phone, body, cta.text, cta.url, cta.footer);
+    else if (flow) await sendFlow(phone, body, flow);
     else if (buttons) await sendButtons(phone, body, buttons);
     else if (list) await sendList(phone, body, list.button, list.rows);
     else await sendText(phone, body);

@@ -227,12 +227,18 @@ async function runScenario(phone, member, r, from) {
     }
     if (s.kind === 'note') { await reply(phone, `_${s.text}_`); continue; }
     if (s.kind === 'multi' && s.options?.length) {
-      await reply(phone, stepText({ ...s, text: multiText(s) }));
+      // Avec un formulaire WhatsApp publié : de vraies cases à cocher. Sinon : liste numérotée.
+      if (s.flow?.id) await reply(phone, stepText(s), { flow: { id: s.flow.id, cta: s.flow.cta || 'Choisir', screen: s.flow.screen || 'START', token: `${r.code}:${member.id}` } });
+      else await reply(phone, stepText({ ...s, text: multiText(s) }));
       await query(`update members set state='in_scenario', scenario_step=$2, updated_at=now() where id=$1`, [member.id, i]);
       return;
     }
     if (s.kind === 'buttons' && s.options?.length) await reply(phone, stepText(s), { buttons: s.options.slice(0, 3).map((t, k) => ({ id: `scn_${i}_${k}`, title: t })) });
-    else await reply(phone, stepText(s));
+    else if (s.cta?.text) {
+      // Bouton lien sous le message ; « share » ouvre WhatsApp avec un texte à transférer ({link} = lien de la démo).
+      const url = s.cta.share ? `https://wa.me/?text=${encodeURIComponent(s.cta.share.replace('{link}', `${config.publicUrl}/r/${r.code}`))}` : s.cta.url;
+      await reply(phone, stepText(s), { cta: { text: s.cta.text, url } });
+    } else await reply(phone, stepText(s));
     if (WAITS.includes(s.kind)) {
       await query(`update members set state='in_scenario', scenario_step=$2, updated_at=now() where id=$1`, [member.id, i]);
       return;
@@ -253,7 +259,9 @@ export async function receiveScenarioAnswer(msg, member) {
   if (!r || !step) return 'ignored:no_scenario';
   let answerText = text;
   if (step.kind === 'multi') {
-    const picked = parseMulti(text, step.options || []);
+    const field = step.flow?.field || 'trajets';
+    const ids = msg.flow && Array.isArray(msg.flow[field]) ? msg.flow[field] : null;
+    const picked = ids ? ids.map((x) => step.options?.[Number(x) - 1]).filter(Boolean) : parseMulti(text, step.options || []);
     if (!picked.length) {
       await reply(msg.phone, `Répondez avec les numéros de la liste, par exemple : 1 et ${Math.min(4, (step.options || []).length)}. Ou « tout ».`);
       return 'scenario_multi_retry';
@@ -343,7 +351,9 @@ const cleanSteps = (steps) => (Array.isArray(steps) ? steps : [])
     const kind = ['question', 'buttons', 'followup', 'note', 'multi'].includes(s.kind) ? s.kind : 'message';
     const raw = (Array.isArray(s.options) ? s.options : String(s.options || '').split('|'));
     const options = kind === 'buttons' ? raw.map((o) => clean(o, 20)).filter(Boolean).slice(0, 3) : kind === 'multi' ? raw.map((o) => clean(o, 80)).filter(Boolean).slice(0, 10) : [];
-    return { when: clean(s.when, 80), kind: (kind === 'buttons' || kind === 'multi') && !options.length ? 'question' : kind, text: clean(s.text, 1200), options };
+    const flow = kind === 'multi' && s.flow?.id ? { id: clean(s.flow.id, 40), cta: clean(s.flow.cta, 20), screen: clean(s.flow.screen, 40), field: clean(s.flow.field, 40) } : undefined;
+    const cta = s.cta?.text ? { text: clean(s.cta.text, 20), ...(s.cta.url ? { url: clean(s.cta.url, 500) } : {}), ...(s.cta.share ? { share: clean(s.cta.share, 800) } : {}) } : undefined;
+    return { when: clean(s.when, 80), kind: (kind === 'buttons' || kind === 'multi') && !options.length ? 'question' : kind, text: clean(s.text, 1200), options, ...(flow ? { flow } : {}), ...(cta ? { cta } : {}) };
   })
   .filter((s) => s.text)
   .slice(0, 14);
