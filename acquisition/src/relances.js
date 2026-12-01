@@ -150,8 +150,8 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     return 'scenario_welcome';
   }
   const lines = r.generic ? [
-    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO. Pour cette démo, imaginez que le patron du dernier restaurant où vous avez mangé m’a confié une mission.\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._`,
-    r.moment_question,
+    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé cette démo.`,
+    `${r.moment_question}\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._`,
   ] : [
     `Bonjour ${r.first_name}. Je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Florio vous a préparé cette démo pour ${r.org}.`,
     "Elle se fait en deux temps : vous la vivez vous-même, puis vous la faites vivre à votre public. Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter.",
@@ -501,7 +501,7 @@ export async function genericChoice(msg, member, choice) {
   await logEvent(member.id, 'R', choice);
   if (choice === 'gen_captain') {
     await query('update members set wants_contact_at=coalesce(wants_contact_at, now()), updated_at=now() where id=$1', [member.id]);
-    await reply(msg.phone, 'Florio, de la team LEMO, va prendre contact avec vous.');
+    await reply(msg.phone, 'Merci 🙂 Florio, de la team LEMO, va prendre contact avec vous.');
     notifyContactRequest({ firstName: member.first_name }).catch((e) => console.error('[alerte]', e.message));
     return 'generic_captain';
   }

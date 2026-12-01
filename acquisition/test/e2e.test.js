@@ -901,8 +901,8 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   const outsOf = async (phone) => (await query(`select body, kind from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)]));
   let outs = (await outsOf(G)).map((x) => x.body);
   assert.equal(outs.length, 2, 'deux messages d’accueil');
-  assert.match(outs[0], /^Bonjour Margot, je suis LEMO\. Pour cette démo, imaginez que le patron du dernier restaurant où vous avez mangé m’a confié une mission\.\n\n_Vos réponses restent confidentielles/);
-  assert.equal(outs[1], 'Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.');
+  assert.equal(outs[0], "Bonjour Margot, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé cette démo.");
+  assert.equal(outs[1], 'Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._');
   // Récit trop court : relance, puis une relance de plus (pas d'exemple inventé)
   await say(G, 'Bof, la boulangerie.');
   assert.match(await lastOut(G), /_Conseil : le vocal est le plus simple et le plus rapide\._$/);
@@ -927,7 +927,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
 
   // 1. Être recontacté : Florio prend contact, la fiche le signale
   await say(G, 'Être recontacté', { buttonId: 'gen_captain' });
-  assert.equal(await lastOut(G), 'Florio, de la team LEMO, va prendre contact avec vous.');
+  assert.equal(await lastOut(G), 'Merci 🙂 Florio, de la team LEMO, va prendre contact avec vous.');
   assert.ok((await one('select wants_contact_at from members where phone_hash=$1', [phoneHash(G)])).wants_contact_at, 'demande de contact enregistrée');
   // 2. Invitations : lien personnel, page au prénom de Margot
   await say(G, 'Inviter 3 testeurs', { buttonId: 'gen_invite' });
