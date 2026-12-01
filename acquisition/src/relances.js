@@ -501,7 +501,7 @@ export async function genericChoice(msg, member, choice) {
   await logEvent(member.id, 'R', choice);
   if (choice === 'gen_captain') {
     await query('update members set wants_contact_at=coalesce(wants_contact_at, now()), updated_at=now() where id=$1', [member.id]);
-    await reply(msg.phone, 'Merci 🙂 Florio, de la team LEMO, va prendre contact avec vous.');
+    await reply(msg.phone, 'Merci 🙂\nUn membre de la team LEMO va prendre contact avec vous.');
     notifyContactRequest({ firstName: member.first_name }).catch((e) => console.error('[alerte]', e.message));
     return 'generic_captain';
   }

@@ -934,7 +934,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
 
   // 1. Être recontacté : Florio prend contact, la fiche le signale
   await say(G, 'Être recontacté', { buttonId: 'gen_captain' });
-  assert.equal(await lastOut(G), 'Merci 🙂 Florio, de la team LEMO, va prendre contact avec vous.');
+  assert.equal(await lastOut(G), 'Merci 🙂\nUn membre de la team LEMO va prendre contact avec vous.');
   assert.ok((await one('select wants_contact_at from members where phone_hash=$1', [phoneHash(G)])).wants_contact_at, 'demande de contact enregistrée');
   // 2. Invitations : lien personnel, page au prénom de Margot
   await say(G, 'Inviter 3 testeurs', { buttonId: 'gen_invite' });
