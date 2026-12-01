@@ -872,7 +872,7 @@ test('mise en situation : page qui explique, opt-in, repères, relance LEMO, fin
   assert.equal(m.state, 'experienced', 'pas de question d’avis : terminé');
 });
 
-test('démo générique (prospection) : « Florio vous invite », fin à trois choix, 5 invitations, campagne à 3, capitaine sur WhatsApp', async () => {
+test('démo générique (prospection) : « Florio vous invite », fin à trois choix, 5 invitations, campagne à 3, team LEMO sur WhatsApp', async () => {
   await query(`insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question, generic, wa_message)
     values ('GENTST','Démo LEMO','','votre public','Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.','','','', true,
       'Hey LEMO, je souhaite tester le fonctionnement et l’analyse')`);
@@ -897,15 +897,16 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   assert.match(synth, /\*La différence :\* à chaud/);
   const last = rows.at(-1);
   assert.equal(last.kind, 'interactive');
-  assert.match(last.body, /^\*Et maintenant \?\*\n1\. Échanger avec un capitaine LEMO\.\n2\. Faire tester LEMO à 5 personnes/);
+  assert.match(last.body, /^Échangez avec la team LEMO, invitez 5 personnes à tester, ou créez une campagne/);
+  assert.doesNotMatch(rows.map((x) => x.body).join('\n'), /capitaine/i);
   const m = await one('select * from members where phone_hash=$1', [phoneHash(G)]);
   assert.equal(m.first_name, 'Margot Durand', 'prénom repris du profil WhatsApp');
 
   // 1. Capitaine : WhatsApp de Florio, message prêt
-  await say(G, 'Écrire au capitaine', { buttonId: 'gen_captain' });
+  await say(G, 'Contacter team LEMO', { buttonId: 'gen_captain' });
   assert.match(await lastOut(G), /\[Écrire à Florio\] https:\/\/wa\.me\/33685531739\?text=Bonjour%20Florio%2C%20je%20viens%20de%20tester%20LEMO/);
   // 2. Invitations : lien personnel, page au prénom de Margot
-  await say(G, 'Inviter 5 personnes', { buttonId: 'gen_invite' });
+  await say(G, 'Inviter 5 testeurs', { buttonId: 'gen_invite' });
   const share = await lastOut(G);
   assert.match(share, /5 personnes pourront vivre la même expérience/);
   assert.ok(share.includes(encodeURIComponent(`/r/LEMO/${m.invite_code}`)) || share.includes(encodeURIComponent(`/r/LEMO/`)), 'lien personnel');
@@ -926,10 +927,10 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   assert.match(await lastOut('33600555006'), /déjà été utilisé par 5 personnes/);
 
   // 3. Campagne : la question, puis 3 personnes maximum
-  await say(G, 'Lancer ma campagne', { buttonId: 'gen_campaign' });
+  await say(G, 'Créer une campagne', { buttonId: 'gen_campaign' });
   assert.match(await lastOut(G), /^Sur quel sujet voulez-vous l'avis de votre public \?/);
   await say(G, 'L’accueil de notre boutique ce week-end');
-  assert.match(await lastOut(G), /^\*Votre campagne est prête\*[\s\S]*3 au maximum/);
+  assert.match(await lastOut(G), /^\*Votre campagne est prête\*[\s\S]*que personne n’a encore dit[\s\S]*3 au maximum/, 'question de retour global, pas de ressenti');
   const c = await one('select * from campaigns where member_id=$1', [m.id]);
   assert.equal(c.max_responses, 3);
   for (const p of ['33611000001', '33611000002', '33611000003']) await say(p, `Hey LEMO, je réponds (campagne ${c.code})`);
@@ -952,10 +953,10 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   await say(G, 'Encore une question');
   let after = (await outsOf(G)).map((x) => x.body);
   assert.equal(after.length, before + 1);
-  assert.match(after.at(-1), /^Vous êtes arrivé au bout du test[\s\S]*\[Écrire à Florio\] https:\/\/wa\.me\/33685531739/);
+  assert.match(after.at(-1), /^Vous avez testé la démo LEMO : vous ne pouvez plus écrire de messages ici\. Vous pouvez maintenant écrire directement à Florio\.\n\[Écrire à Florio\] https:\/\/wa\.me\/33685531739/);
   await say(G, 'Vous pouvez me donner vos coordonnées ?');
   after = (await outsOf(G)).map((x) => x.body);
-  assert.match(after.at(-1), /^Florio, capitaine LEMO, vous répond personnellement\.\n\[Écrire à Florio\]/);
+  assert.match(after.at(-1), /^Florio, de la team LEMO, vous répond personnellement\.\n\[Écrire à Florio\]/);
 });
 
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {

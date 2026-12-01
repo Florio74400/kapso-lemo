@@ -121,12 +121,12 @@ export function createApp() {
     if (m && !isPreviewBot(req)) await logEvent(m.id, m.variant, 'referent_click');
     res.redirect(302, `https://wa.me/${owner}?text=${encodeURIComponent(referentText(m?.first_name))}`);
   });
-  // « Contacter un capitaine LEMO » : ouvre un e-mail prêt (WhatsApp n'accepte que des liens https).
+  // Ancien bouton e-mail de la team LEMO : ouvre un e-mail prêt (WhatsApp n'accepte que des liens https).
   app.get(['/go/m', '/go/m/:code'], async (req, res) => {
     const m = req.params.code ? await one('select id from members where invite_code=$1', [String(req.params.code).toUpperCase()]) : null;
     if (m && !isPreviewBot(req)) await logEvent(m.id, 'R', 'captain_mail_click');
     const mailto = `mailto:${CAPTAIN_EMAIL}?subject=${encodeURIComponent(CAPTAIN_SUBJECT)}`;
-    res.send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contacter LEMO</title><style>body{font-family:-apple-system,sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center;color:#1A1A1A}a{display:inline-block;margin-top:18px;background:#1A1A1A;color:#fff;padding:14px 22px;border-radius:6px;text-decoration:none}</style><div><p>Écrire à l’un des capitaines de LEMO</p><a href="${mailto}">${CAPTAIN_EMAIL}</a></div><script>location.href=${JSON.stringify(mailto)}</script>`);
+    res.send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contacter LEMO</title><style>body{font-family:-apple-system,sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center;color:#1A1A1A}a{display:inline-block;margin-top:18px;background:#1A1A1A;color:#fff;padding:14px 22px;border-radius:6px;text-decoration:none}</style><div><p>Écrire à la team LEMO</p><a href="${mailto}">${CAPTAIN_EMAIL}</a></div><script>location.href=${JSON.stringify(mailto)}</script>`);
   });
   app.get('/go/c/:code', async (req, res) => {
     const c = await campaignByCode(req.params.code);

@@ -24,10 +24,10 @@ async function uniqueCode(table) {
 }
 
 // Message prérempli : « Hey LEMO, c'est Théo ! (ABC123) ». L'ancien format « (relance ABC123) » reste reconnu.
-// Démo générique (prospection) : fin à trois choix. Capitaine LEMO sur WhatsApp, 5 invitations, campagne à 3 personnes.
+// Démo générique (prospection) : fin à trois choix. Team LEMO (Florio) sur WhatsApp, 5 invitations, campagne à 3 personnes.
 export const CAPTAIN_EMAIL = 'mehdi@lemohq.com';
 export const CAPTAIN_SUBJECT = 'J’ai testé LEMO, c’est génial !';
-export const CAPTAIN_WA = '33685531739'; // Florio, capitaine LEMO
+export const CAPTAIN_WA = '33685531739'; // Florio, team LEMO
 const CAPTAIN_TEXT = 'Bonjour Florio, je viens de tester LEMO, je trouve ça génial. Je souhaiterais avoir plus d’informations.';
 export const captainUrl = () => `https://wa.me/${CAPTAIN_WA}?text=${encodeURIComponent(CAPTAIN_TEXT)}`;
 const GENERIC_INVITES = 5; // invitations par personne
@@ -167,8 +167,8 @@ export async function relanceEnding(member, phone) {
     // Démo générique : trois suites possibles, au choix (ou aucune).
     await reply(
       phone,
-      "*Et maintenant ?*\n1. Échanger avec un capitaine LEMO.\n2. Faire tester LEMO à 5 personnes de votre choix.\n3. Le faire vivre à votre public : posez votre question à 3 personnes, leurs retours arrivent ici.",
-      { buttons: [{ id: 'gen_captain', title: 'Écrire au capitaine' }, { id: 'gen_invite', title: 'Inviter 5 personnes' }, { id: 'gen_campaign', title: 'Lancer ma campagne' }] },
+      'Échangez avec la team LEMO, invitez 5 personnes à tester, ou créez une campagne pour avoir le retour de 3 personnes de votre choix.',
+      { buttons: [{ id: 'gen_captain', title: 'Contacter team LEMO' }, { id: 'gen_invite', title: 'Inviter 5 testeurs' }, { id: 'gen_campaign', title: 'Créer une campagne' }] },
     );
     return;
   }
@@ -429,14 +429,14 @@ export async function genericEnd(msg, member) {
   await logEvent(member.id, 'R', 'limit_shown');
   await reply(
     msg.phone,
-    asksContact ? 'Florio, capitaine LEMO, vous répond personnellement.' : 'Vous êtes arrivé au bout du test : vous ne pouvez plus écrire de messages ici. Pour aller plus loin, Florio, capitaine LEMO, vous répond personnellement.',
+    asksContact ? 'Florio, de la team LEMO, vous répond personnellement.' : 'Vous avez testé la démo LEMO : vous ne pouvez plus écrire de messages ici. Vous pouvez maintenant écrire directement à Florio.',
     { cta: { text: 'Écrire à Florio', url: captainUrl() } },
   );
   return 'demo_finished';
 }
 
 // Les trois choix de fin de la démo générique.
-const CHOICES = { gen_captain: /capitaine/i, gen_invite: /inviter/i, gen_campaign: /campagne/i };
+const CHOICES = { gen_captain: /capitaine|team|contacter/i, gen_invite: /inviter|testeur/i, gen_campaign: /campagne/i };
 export function genericChoiceOf(msg) {
   if (msg.buttonId && CHOICES[msg.buttonId]) return msg.buttonId;
   const t = String(msg.body || '').trim();
@@ -446,7 +446,7 @@ export async function genericChoice(msg, member, choice) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
   await logEvent(member.id, 'R', choice);
   if (choice === 'gen_captain') {
-    await reply(msg.phone, 'Florio, capitaine LEMO, vous répond personnellement.', { cta: { text: 'Écrire à Florio', url: captainUrl() } });
+    await reply(msg.phone, 'Florio, de la team LEMO, vous répond personnellement.', { cta: { text: 'Écrire à Florio', url: captainUrl() } });
     return 'generic_captain';
   }
   if (choice === 'gen_invite') {

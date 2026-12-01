@@ -124,8 +124,8 @@ export async function receiveTopic(msg, member) {
     await reply(msg.phone, "Je n'ai pas pu lire ce message. Dites-moi en une phrase sur quel moment vous voulez leur avis.");
     return 'campaign_unreadable';
   }
-  const draft = { ...(await campaignDraft({ leaderName: member.first_name, topic })), register: 'vous' };
   const generic = Boolean(member.relance_id && (await one('select generic from relances where id=$1', [member.relance_id]))?.generic);
+  const draft = { ...(await campaignDraft({ leaderName: member.first_name, topic, feedback: generic })), register: 'vous' };
   const cap = generic ? GENERIC_CAMPAIGN_CAP : null;
   let code = null;
   for (let i = 0; !code && i < 5; i++) {
@@ -224,7 +224,10 @@ export async function participantAnswer(msg, r) {
   if (r.state === 'awaiting_answer') {
     react(msg, '👍');
     const account = await accountOf(r.member_id);
-    const { question } = await blindSpotQuestion({ experience: text, register: 'vous', account, participant: true });
+    const { question } = await blindSpotQuestion({
+      experience: text, register: 'vous', account, participant: true,
+      instruction: r.max_responses ? `Retour global sur « ${r.topic} » : relance pour faire dire ce qui n'a pas été dit (en réunion, en face), un exemple concret ou ce qu'il faudrait changer en premier. Pas de question sur le ressenti.` : '',
+    });
     await query(`update campaign_responses set answer=$2, followup=$3, state='awaiting_followup' where id=$1`, [r.id, text, question]);
     await reply(msg.phone, question);
     return 'participant_answer';

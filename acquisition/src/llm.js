@@ -440,14 +440,19 @@ export const CampaignDraft = z.object({
   question: z.string().describe('LA question posée aux participants : ouverte, sur un moment précis et récent, qui fait raconter à chaud. 25 mots maximum, au registre choisi. Pas de note, pas de oui/non.'),
 });
 
-export async function campaignDraft({ leaderName, topic }) {
+export async function campaignDraft({ leaderName, topic, feedback = false }) {
   if (llmMode() === 'simulated') {
+    if (feedback) return { title: 'Votre sujet', subject: topic.slice(0, 80), register: 'vous', question: 'Avec le recul, qu’est-ce qui fonctionne, qu’est-ce qui coince, et que personne n’a encore dit ?' };
     return { title: 'Ton sujet', subject: 'le moment dont je t’ai parlé', register: 'tu', question: 'Raconte-moi ce moment : qu’est-ce qui t’a marqué, en bien ou en moins bien ?' };
   }
   return structured(
     CampaignDraft,
-    `Tu es LEMO, moteur d'analyse émotionnelle en temps réel par WhatsApp. ${leaderName || 'Un dirigeant'} veut recueillir à chaud le ressenti de 5 personnes de son choix (équipe ou clients) sur un sujet.
+    feedback
+      ? `Tu es LEMO, par WhatsApp. ${leaderName || 'Un dirigeant'} veut le retour de 3 personnes de son choix (équipe, clients, partenaires) sur un sujet.
+Rédige la question qui leur sera posée : une seule, ouverte, adaptée au domaine du sujet. C'est un retour global, pas le récit d'un moment ni un ressenti : ce qui fonctionne, ce qui coince, ce qui manque, et surtout ce qui n'a pas été dit (en réunion, en face, dans les enquêtes). Le but est de faire émerger les angles morts. 30 mots maximum, pas de note, pas de oui/non, pas « êtes-vous satisfait ».`
+      : `Tu es LEMO, moteur d'analyse émotionnelle en temps réel par WhatsApp. ${leaderName || 'Un dirigeant'} veut recueillir à chaud le ressenti de 5 personnes de son choix (équipe ou clients) sur un sujet.
 Rédige la question qui leur sera posée : une seule, ouverte, concrète, sur un moment précis et récent, qui donne envie de raconter (pas « êtes-vous satisfait », pas de note).
+
 Registre : toujours « vous » (register = "vous").
 Sans emoji, sans tiret long (—) ni moyen (–). Français simple.
 ${GROUNDING}`,
