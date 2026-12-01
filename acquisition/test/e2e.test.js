@@ -933,7 +933,8 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   // Le lien d'invitation du CRM, en Prospection
   const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const pros = await fetch(`${base}/prospection?f=all`, { headers: { cookie: ck } }).then((x) => x.text());
-  assert.match(pros, /data-copy="[^"]*\/r\/LEMO"/);
+  assert.match(pros, /data-copy="[^"]*\/r\/LEMO\/FLORIO"/);
+  assert.match(await fetch(`${base}/r/LEMO/FLORIO`, { headers: UA }).then((x) => x.text()), /og:title" content="Florio vous invite à tester LEMO\."/);
   assert.match(pros, /<div class="lbl">Son moment<\/div><p class="q">Ce matin, réunion tendue/);
   assert.match(pros, /invité par Margot Durand/);
   assert.doesNotMatch(await fetch(`${base}/relances`, { headers: { cookie: ck } }).then((x) => x.text()), /\/r\/LEMO/);

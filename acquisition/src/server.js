@@ -362,7 +362,8 @@ export function createApp() {
   // (ses invités lui sont rattachés), sinon le lien général.
   async function mainInviteUrl(req) {
     const generic = await one(`select code from relances where code=$1 and not draft`, [MAIN_INVITE_CODE]);
-    if (generic) return `${config.publicUrl}/r/${generic.code}`;
+    // « FLORIO » ne peut pas être un code d'invitation généré (ni I ni O) : la page affiche le prénom du fondateur.
+    if (generic) return `${config.publicUrl}/r/${generic.code}/FLORIO`;
     const owner = (req.company.owner_phones || [])[0];
     const me = owner ? await one('select invite_code from members where phone_hash=$1', [phoneHash(owner)]) : null;
     return `${config.publicUrl}/i${me?.invite_code ? `/${me.invite_code}` : ''}`;
