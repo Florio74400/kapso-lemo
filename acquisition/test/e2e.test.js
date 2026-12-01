@@ -960,6 +960,38 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   assert.match(after.at(-1), /^Florio, de la team LEMO, vous répond personnellement\.\n\[Écrire à Florio\]/);
 });
 
+test('scénario : choix multiples (« 1 et 4 »), confirmation, alerte, retour libre, fin', async () => {
+  const opts = ['Chamonix ↔ Sallanches', 'Sallanches ↔ Bonneville', 'Bonneville ↔ Annemasse, accès à Vallard', 'Annemasse ↔ Valserhône / Bellegarde, accès à Bardonnex', 'Tunnel du Mont-Blanc ↔ Italie'];
+  await query(`insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question, mode, scenario_ready, wa_message, outro, scenario)
+    values ('MULTST','ATMB','Michel','les usagers','','','','','scenario',true,'Bonjour, je souhaite recevoir les infos trafic du réseau ATMB.','*Sans LEMO :* rien.',$1)`,
+    [JSON.stringify([
+      { when: '', kind: 'message', text: 'Bienvenue sur le canal WhatsApp officiel d’ATMB.', options: [] },
+      { when: '', kind: 'multi', text: '*Choisir mes trajets* (plusieurs choix possibles)', options: opts },
+      { when: '', kind: 'note', text: 'Mardi, 7h42', options: [] },
+      { when: '', kind: 'message', text: '*ATMB · Alerte trafic*\nÉboulement sur la RN205.', options: [] },
+      { when: '', kind: 'question', text: 'Un retour sur cette perturbation ? Par écrit ou en vocal.', options: [] },
+      { when: '', kind: 'message', text: 'Merci, votre retour est transmis aux équipes ATMB.', options: [] },
+    ])]);
+  const { parseMulti } = await import('../src/relances.js');
+  assert.deepEqual(parseMulti('1 et 4', opts), [opts[0], opts[3]]);
+  assert.deepEqual(parseMulti('tout', opts), opts);
+  assert.deepEqual(parseMulti('le tunnel et Chamonix', opts), [opts[0], opts[4]]);
+  const M = '33600123987';
+  await say(M, 'Bonjour, je souhaite recevoir les infos trafic du réseau ATMB. (MULTST)');
+  assert.match(await lastOut(M), /1\. Chamonix ↔ Sallanches\n2\. Sallanches ↔ Bonneville[\s\S]*Répondez avec les numéros/);
+  await say(M, 'je ne sais pas');
+  assert.match(await lastOut(M), /^Répondez avec les numéros de la liste/);
+  await say(M, '1 et 4');
+  const outs = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(M)])).map((x) => x.body);
+  assert.ok(outs.includes(`C'est noté. Vous suivez :\n• ${opts[0]}\n• ${opts[3]}`));
+  assert.match(outs.at(-1), /^Un retour sur cette perturbation/);
+  assert.ok(outs.includes('_Mardi, 7h42_'));
+  await say(M, 'Bloqué 25 minutes sans savoir quand ça repartait, aucune info sur place.');
+  const end = await lastOut(M);
+  assert.match(end, /^\*Fin de la simulation\. Ce qu’ATMB a capté :\*/);
+  assert.match(end, /\*Son choix :\* Chamonix ↔ Sallanches, Annemasse/);
+});
+
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {
   const { costMicroUsd } = await import('../src/llm.js');
   // Opus 5.5 : 4 $ / M jetons lus, 20 $ / M écrits -> 1 000 lus + 500 écrits = 0,014 $

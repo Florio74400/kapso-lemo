@@ -496,9 +496,9 @@ a.b{display:inline-block;margin-top:26px;background:#1A1A1A;color:#fff;text-deco
 
 
 // ---------- Relances : comptes préparés un par un (UTMB, Accor Arena…) ----------
-const KIND_LABEL = { message: 'Message', question: 'Question', buttons: 'Boutons', followup: 'Relance LEMO', note: 'Repère' };
+const KIND_LABEL = { message: 'Message', question: 'Question', buttons: 'Boutons', multi: 'Choix multiples', followup: 'Relance LEMO', note: 'Repère' };
 function stepsList(steps) {
-  return `<ol class="steps-mini">${(steps || []).map((s) => `<li><span class="k k-${esc(s.kind)}">${esc(KIND_LABEL[s.kind] || s.kind)}</span>${s.when ? ` <em>${esc(s.when)}</em>` : ''}<br>${esc(s.text)}${s.kind === 'buttons' && s.options?.length ? `<br><span class="opts">${s.options.map((o) => `[${esc(o)}]`).join(' ')}</span>` : ''}</li>`).join('')}</ol>`;
+  return `<ol class="steps-mini">${(steps || []).map((s) => `<li><span class="k k-${esc(s.kind)}">${esc(KIND_LABEL[s.kind] || s.kind)}</span>${s.when ? ` <em>${esc(s.when)}</em>` : ''}<br>${esc(s.text)}${(s.kind === 'buttons' || s.kind === 'multi') && s.options?.length ? `<br><span class="opts">${s.options.map((o) => `[${esc(o)}]`).join(' ')}</span>` : ''}</li>`).join('')}</ol>`;
 }
 function relanceStatus(r) {
   if (r.draft) return ['wip', 'Brouillon'];
@@ -618,6 +618,7 @@ function phonePreview(r) {
     const when = s.when ? `<div class="sys">${esc(s.when)}</div>` : '';
     if (s.kind === 'note') return `<div class="sys">${esc(s.text)}</div>`;
     if (s.kind === 'followup') return `${when}<div class="b ai"><b>Relance écrite en direct par LEMO</b><br><i>${esc(s.text)}</i></div><div class="b me">Réponse de ${who}…</div>`;
+    if (s.kind === 'multi') return `${when}<div class="b">${waFmt(s.text)}<br><br>${(s.options || []).map((o, i) => `${i + 1}. ${esc(o)}`).join('<br>')}</div><div class="b me">Numéros choisis par ${who}…</div>`;
     const btns = s.kind === 'buttons' && s.options?.length ? `<div class="btns">${s.options.map((o) => `<span>${esc(o)}</span>`).join('')}</div>` : '';
     return `${when}<div class="b">${waFmt(s.text)}${btns}</div>${['question', 'buttons'].includes(s.kind) ? `<div class="b me">${s.kind === 'buttons' ? 'Choix' : 'Réponse'} de ${who}…</div>` : ''}`;
   }).join('')
@@ -632,10 +633,10 @@ export function scenarioView({ company, r, note = '', error = '', todo }) {
   const stepHtml = (s, i) => `<div class="step${s.kind === 'question' ? ' q' : ''}" data-step>
     <div class="top"><span class="n">${i + 1}</span>
       <input data-when value="${esc(s.when)}" placeholder="Moment (ex : À 20 minutes de la fin)">
-      <select data-kind>${[['message', 'Message'], ['question', 'Question'], ['buttons', 'Boutons'], ['followup', 'Relance LEMO'], ['note', 'Repère (italique)']].map(([v, l]) => `<option value="${v}"${(s.kind || 'message') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <select data-kind>${[['message', 'Message'], ['question', 'Question'], ['buttons', 'Boutons'], ['multi', 'Choix multiples'], ['followup', 'Relance LEMO'], ['note', 'Repère (italique)']].map(([v, l]) => `<option value="${v}"${(s.kind || 'message') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <div class="tools"><button type="button" data-up title="Monter">↑</button><button type="button" data-down title="Descendre">↓</button><button type="button" data-del title="Supprimer">✕</button></div></div>
     <textarea data-text placeholder="Texte du message WhatsApp (pour une relance LEMO : la consigne, ex. creuser l’émotion)">${esc(s.text)}</textarea>
-    <input data-options value="${esc((s.options || []).join(' | '))}" placeholder="Boutons : Oui | Non | Peut-être (20 caractères max chacun)" style="margin-top:8px${s.kind === 'buttons' ? '' : ';display:none'}"></div>`;
+    <input data-options value="${esc((s.options || []).join(' | '))}" placeholder="Boutons : Oui | Non | Peut-être (20 caractères max chacun)" style="margin-top:8px${s.kind === 'buttons' || s.kind === 'multi' ? '' : ';display:none'}"></div>`;
   const preview = phonePreview(r);
   const body = `<style>${SCN_CSS}</style>
   <div class="head"><div><h1>Scénario · ${esc(r.org)}</h1>
@@ -674,7 +675,7 @@ export function scenarioView({ company, r, note = '', error = '', todo }) {
   const script = `(function(){
   var box=document.getElementById('steps'),form=document.getElementById('scn');
   var tpl=${JSON.stringify(stepHtml({ when: '', kind: 'message', text: '' }, 0)).replace(/</g, '\\u003c')};
-  function renum(){box.querySelectorAll('[data-step]').forEach(function(s,i){var k=s.querySelector('[data-kind]').value;s.querySelector('.n').textContent=i+1;s.classList.toggle('q',k!=='message');s.querySelector('[data-options]').style.display=k==='buttons'?'':'none'})}
+  function renum(){box.querySelectorAll('[data-step]').forEach(function(s,i){var k=s.querySelector('[data-kind]').value;s.querySelector('.n').textContent=i+1;s.classList.toggle('q',k!=='message');s.querySelector('[data-options]').style.display=(k==='buttons'||k==='multi')?'':'none'})}
   box.addEventListener('click',function(e){var s=e.target.closest('[data-step]');if(!s)return;
     if(e.target.hasAttribute('data-del'))s.remove();
     if(e.target.hasAttribute('data-up')&&s.previousElementSibling)box.insertBefore(s,s.previousElementSibling);

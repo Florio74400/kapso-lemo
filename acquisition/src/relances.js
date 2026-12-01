@@ -194,7 +194,19 @@ export async function relanceEnding(member, phone) {
 // Ex. Plenitude Arena : Théo est un invité VIP ; l'assistant de l'Arena l'accueille, donne les dernières infos,
 // pose une question à 20 minutes de la fin, puis le lendemain. Temps accéléré : chaque étape suit sa réponse.
 // Ensuite : ce que la marque aurait capté, son avis sur la démo, et « Contacter LEMO ».
-const WAITS = ['question', 'buttons', 'followup'];
+const WAITS = ['question', 'buttons', 'followup', 'multi'];
+// Choix multiples (« 1 et 4 », « tout ») : WhatsApp n'a pas de cases à cocher hors formulaire (Flow).
+const multiText = (s) => `${s.text}\n\n${s.options.map((o, i) => `${i + 1}. ${o}`).join('\n')}\n\nRépondez avec les numéros, par exemple : 1 et ${Math.min(4, s.options.length)}. Ou « tout ».`;
+export function parseMulti(text, options) {
+  const t = String(text || '').toLowerCase();
+  if (/\b(tout|tous|toutes|all)\b/.test(t)) return [...options];
+  const picked = new Set();
+  for (const m of t.matchAll(/\b(\d{1,2})\b/g)) { const i = Number(m[1]) - 1; if (options[i]) picked.add(i); }
+  const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // Par nom : le premier mot de chaque choix (« tunnel », « Chamonix »…).
+  options.forEach((o, i) => { const w = norm(o.trim().split(/[\s↔,/(]+/)[0] || ''); if (w.length > 3 && new RegExp(`\\b${w}\\b`).test(norm(t))) picked.add(i); });
+  return [...picked].sort((a, b) => a - b).map((i) => options[i]);
+}
 export const isScenario = (r) => r?.mode === 'scenario' && r.scenario_ready && !r.draft && Array.isArray(r.scenario) && r.scenario.some((s) => WAITS.includes(s.kind));
 const stepText = (s) => `${s.when ? `_${s.when}_\n` : ''}${s.text}`;
 
@@ -214,6 +226,11 @@ async function runScenario(phone, member, r, from) {
       return;
     }
     if (s.kind === 'note') { await reply(phone, `_${s.text}_`); continue; }
+    if (s.kind === 'multi' && s.options?.length) {
+      await reply(phone, stepText({ ...s, text: multiText(s) }));
+      await query(`update members set state='in_scenario', scenario_step=$2, updated_at=now() where id=$1`, [member.id, i]);
+      return;
+    }
     if (s.kind === 'buttons' && s.options?.length) await reply(phone, stepText(s), { buttons: s.options.slice(0, 3).map((t, k) => ({ id: `scn_${i}_${k}`, title: t })) });
     else await reply(phone, stepText(s));
     if (WAITS.includes(s.kind)) {
@@ -234,9 +251,20 @@ export async function receiveScenarioAnswer(msg, member) {
   const r = await one('select * from relances where id=$1', [member.relance_id]);
   const step = r?.scenario?.[member.scenario_step];
   if (!r || !step) return 'ignored:no_scenario';
-  const answers = [...(member.scenario_answers || []), { when: step.when, kind: step.kind, question: step.kind === 'followup' ? member.followup || step.text : step.text, answer: text }];
-  react(msg, answers.length === 1 ? '👍' : smileyFor(text));
-  await query(`update members set scenario_answers=$2, experience=coalesce(experience, $3), updated_at=now() where id=$1`, [member.id, JSON.stringify(answers), text]);
+  let answerText = text;
+  if (step.kind === 'multi') {
+    const picked = parseMulti(text, step.options || []);
+    if (!picked.length) {
+      await reply(msg.phone, `Répondez avec les numéros de la liste, par exemple : 1 et ${Math.min(4, (step.options || []).length)}. Ou « tout ».`);
+      return 'scenario_multi_retry';
+    }
+    answerText = picked.join(', ');
+    react(msg, '👍');
+    await reply(msg.phone, `C'est noté. Vous suivez :\n${picked.map((o) => `• ${o}`).join('\n')}`);
+  }
+  const answers = [...(member.scenario_answers || []), { when: step.when, kind: step.kind, question: step.kind === 'followup' ? member.followup || step.text : step.text, answer: answerText }];
+  if (step.kind !== 'multi') react(msg, answers.length === 1 ? '👍' : smileyFor(text));
+  await query(`update members set scenario_answers=$2, experience=coalesce(experience, $3), updated_at=now() where id=$1`, [member.id, JSON.stringify(answers), step.kind === 'question' || step.kind === 'followup' ? text : null]);
   await pause(PAUSE_MS);
   await runScenario(msg.phone, { ...member, scenario_answers: answers }, r, member.scenario_step + 1);
   return 'scenario_answer';
@@ -258,9 +286,9 @@ async function finishScenario(phone, member, r) {
     await query(`update members set report=$2, invite_code=$3, state='experienced', updated_at=now() where id=$1`, [m.id, JSON.stringify(report), code]);
     await logEvent(m.id, 'R', 'scenario_done');
     const pick = (label) => (report.lemo_lines || []).find((l) => l.label.toLowerCase().startsWith(label));
-    const choice = answers.filter((a) => a.kind === 'buttons').at(-1);
+    const choice = answers.filter((a) => a.kind === 'buttons' || a.kind === 'multi').at(-1);
     await reply(phone, [
-      `*Fin de la simulation. Ce que ${r.org} a capté :*`,
+      `*Fin de la simulation. Ce qu${/^[aeiouyéèêhAEIOUYÉÈ]/.test(r.org) ? '’' : 'e '}${r.org} a capté :*`,
       ...[pick('ressenti'), pick('angle')].filter(Boolean).map((l) => `*${l.label} :* ${l.text}`),
       report.quote ? `_« ${report.quote} »_` : null,
       choice ? `*Son choix :* ${choice.answer}` : null,
@@ -312,9 +340,10 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replac
 // ---------- Côté CRM : réglage du scénario avec l'IA ----------
 const cleanSteps = (steps) => (Array.isArray(steps) ? steps : [])
   .map((s) => {
-    const kind = ['question', 'buttons', 'followup', 'note'].includes(s.kind) ? s.kind : 'message';
-    const options = kind === 'buttons' ? (Array.isArray(s.options) ? s.options : String(s.options || '').split('|')).map((o) => clean(o, 20)).filter(Boolean).slice(0, 3) : [];
-    return { when: clean(s.when, 80), kind: kind === 'buttons' && !options.length ? 'question' : kind, text: clean(s.text, 1200), options };
+    const kind = ['question', 'buttons', 'followup', 'note', 'multi'].includes(s.kind) ? s.kind : 'message';
+    const raw = (Array.isArray(s.options) ? s.options : String(s.options || '').split('|'));
+    const options = kind === 'buttons' ? raw.map((o) => clean(o, 20)).filter(Boolean).slice(0, 3) : kind === 'multi' ? raw.map((o) => clean(o, 80)).filter(Boolean).slice(0, 10) : [];
+    return { when: clean(s.when, 80), kind: (kind === 'buttons' || kind === 'multi') && !options.length ? 'question' : kind, text: clean(s.text, 1200), options };
   })
   .filter((s) => s.text)
   .slice(0, 14);
