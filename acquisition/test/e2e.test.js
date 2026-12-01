@@ -1038,6 +1038,21 @@ test('scénario : formulaire WhatsApp (cases à cocher) et bouton « Prévenir u
   assert.match(fin.at(-1), /^Votre démo LEMO est terminée/);
 });
 
+test('mesure d’un lien de démo : visites (sans robots), bouton touché, arrivée sur WhatsApp', async () => {
+  await query(`insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question) values ('MESURE','Mesure','Paul','x','Votre moment ?','t','s','q')`);
+  const { linkStats } = await import('../src/relances.js');
+  await fetch(`${base}/r/MESURE`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } });
+  await fetch(`${base}/r/MESURE`, { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0)' } });
+  await fetch(`${base}/r/MESURE`, { headers: { 'user-agent': 'LinkedInBot/1.0' } });
+  await fetch(`${base}/i/evt?k=continue&r=MESURE`, { method: 'POST', headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } });
+  await say('33600777000', 'Hey LEMO, c’est Paul ! (MESURE)');
+  const st = await linkStats('MESURE', 7);
+  assert.deepEqual({ views: st.views, mobile: st.mobile, continues: st.continues, starts: st.starts }, { views: 2, mobile: 1, continues: 1, starts: 1 });
+  const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  assert.match(await fetch(`${base}/relances`, { headers: { cookie: ck } }).then((x) => x.text()), /Paul · 2 visites, 1 sur WhatsApp/);
+  assert.match(await fetch(`${base}/prospection`, { headers: { cookie: ck } }).then((x) => x.text()), /visites de la page/);
+});
+
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {
   const { costMicroUsd } = await import('../src/llm.js');
   // Opus 5.5 : 4 $ / M jetons lus, 20 $ / M écrits -> 1 000 lus + 500 écrits = 0,014 $

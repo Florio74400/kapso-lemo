@@ -810,6 +810,9 @@ const LIST_CSS = `<style>
 .pr .nm{font-weight:600;font-size:15px;overflow-wrap:anywhere}.pr .sn{display:none}.pr .src{color:var(--mute);font-size:12px;margin-top:2px}
 .pr .sn{color:#444;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr .dt{color:var(--mute);font-size:12.5px;text-align:right;white-space:nowrap}
 .sp{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 10px;font-size:12.5px;font-weight:600;white-space:nowrap}.sp i{width:7px;height:7px;border-radius:50%}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.kpis div{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px 14px}.kpis b{display:block;font-size:22px;font-weight:600}.kpis span{display:block;font-size:13px;color:#444}.kpis em{display:block;font-style:normal;font-size:12px;color:var(--mute);margin-top:2px}
+@media (max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .flt{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}.flt a{text-decoration:none;border-radius:99px;outline:2px solid transparent}.flt a.on{outline-color:#1A1A1A}
 .flt .all{display:inline-flex;align-items:center;border-radius:99px;padding:4px 12px;font-size:12.5px;font-weight:600;background:#1A1A1A;color:#fff}
 .det{display:none}
@@ -860,12 +863,14 @@ const LIST_SCRIPT = `(function(){
   document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Lien copié'},function(){prompt('Lien',u)})})});
 })();`;
 
-export function prospectionView({ company, members, counts, filter, inviteUrl, todo = 0 }) {
+export function prospectionView({ company, members, counts, filter, inviteUrl, todo = 0, stats = null }) {
   const f = (k, html) => `<a class="${filter === k ? 'on' : ''}" href="/prospection?f=${k}">${html}</a>`;
   const body = `${CARD_CSS}${LIST_CSS}
   <div class="head"><div><h1>Prospection</h1><p class="sub">Les personnes arrivées par votre lien d’invitation, de la plus récente à la plus ancienne.</p></div></div>
   <div class="intro"><div><b>Des inconnus.</b> Vous n’avez jamais eu de contact avec ces personnes. Un mentor ou un contact transfère votre lien d’invitation à qui il veut : vous découvrez leur prénom et ce qu’elles racontent quand elles écrivent à LEMO.</div></div>
   <div class="linkbox"><code>${esc(inviteUrl)}</code><button class="wa small" type="button" data-copy="${esc(inviteUrl)}">${icon('link', 16)} Copier le lien d’invitation</button></div>
+  ${stats ? `<div class="kpis"><div><b>${stats.views}</b><span>visites de la page</span><em>dont ${stats.mobile} sur téléphone</em></div><div><b>${stats.continues}</b><span>ont saisi leur prénom</span></div><div><b>${stats.starts}</b><span>arrivés sur WhatsApp</span></div><div><b>${stats.done}</b><span>démos terminées</span></div></div>
+  <p class="note" style="margin-top:6px">7 derniers jours. Les robots d’aperçu (LinkedIn, WhatsApp) sont exclus ; certains outils de sécurité d’entreprise peuvent être comptés comme des visites.</p>` : ''}
   <nav class="flt">${f('all', `<span class="all">Tous · ${counts.all || 0}</span>`)}${f('todo', pill('todo', counts.todo || 0))}${f('wip', pill('wip', counts.wip || 0))}${f('done', pill('done', counts.done || 0))}</nav>
   <div class="pl">
     <section class="rows">${members.length ? members.map(prospectRow).join('') : '<div class="empty" style="padding:20px">Personne ici pour l’instant.</div>'}</section>
@@ -886,7 +891,7 @@ function relanceCard(r, base, invite) {
     : `${quoteBlock('Son moment', r.experience)}${quoteBlock('Sa réponse à la relance', r.blindspot && !rep.feedback ? r.blindspot : null)}`;
   const edit = r.draft || scn ? `/relances/${r.id}/atelier` : `/relances/${r.id}`;
   return `<article class="pc">
-  <header><div class="avatar">${esc(initials(r.org))}</div><div class="who"><div class="name">${esc(r.org)}</div><div class="meta">${esc([r.first_name, r.role].filter(Boolean).join(' · ') || 'Contact à préciser')}${r.member_id ? ` · démo faite par ${esc(r.member_name || 'inconnu')}${r.member_phone ? ` (${esc(phoneFmt(r.member_phone))})` : ''}` : ''}</div></div>
+  <header><div class="avatar">${esc(initials(r.org))}</div><div class="who"><div class="name">${esc(r.org)}</div><div class="meta">${esc([r.first_name, r.role].filter(Boolean).join(' · ') || 'Contact à préciser')}${r.draft ? '' : ` · ${r.views || 0} visite${r.views > 1 ? 's' : ''}, ${r.starts || 0} sur WhatsApp`}${r.member_id ? ` · démo faite par ${esc(r.member_name || 'inconnu')}${r.member_phone ? ` (${esc(phoneFmt(r.member_phone))})` : ''}` : ''}</div></div>
     <span class="pill"><span class="dot ${dot}"></span>${esc(label)}</span></header>
   ${r.member_id && (answers.length || r.experience) ? `${collected}${lemoBlock(rep)}${rep.feedback ? quoteBlock('Son avis sur la démo', rep.feedback) : ''}` : `<p class="empty-c">${r.draft ? 'Démo en préparation avec l’IA.' : r.pain ? esc(r.pain) : 'Rien de reçu pour l’instant.'}</p>`}
   <details><summary>Voir le message d’envoi et le parcours</summary><div>

@@ -12,11 +12,12 @@ import * as V from './views.js';
 import { invitePage } from './invite-page.js';
 import { prospectionView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
 const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/LEMO
-import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT } from './relances.js';
+import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
 import { costReport } from './costs.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
 // Les robots d'aperçu (WhatsApp, réseaux) ne comptent ni comme des visites ni comme des clics.
+const deviceOf = (req) => (/iPhone|iPad|Android|Mobile/i.test(req.get('user-agent') || '') ? 'mobile' : 'ordinateur');
 const isPreviewBot = (req) => {
   const ua = req.get('user-agent') || '';
   return !/Mozilla/.test(ua) || /facebookexternalhit|bot|crawler|preview/i.test(ua); // le robot d'aperçu WhatsApp n'a pas « Mozilla »
@@ -150,7 +151,10 @@ export function createApp() {
     const r = await one('select id, code, first_name, org, draft, generic, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
     if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
     if (r.draft) return res.status(404).send('Cette démo est en cours de préparation.');
-    if (!isPreviewBot(req) && req.query.demo !== '1') await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);
+    if (!isPreviewBot(req) && req.query.demo !== '1') {
+      await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);
+      await query(`insert into relance_events (relance_id, kind, device) values ($1,'view',$2)`, [r.id, deviceOf(req)]).catch(() => {});
+    }
     // Démo générique : « Florio vous invite à tester LEMO », ou le prénom de la personne dont c'est le lien (/r/LEMO/CODE).
     let inviterCode = null;
     if (r.generic) {
@@ -167,7 +171,9 @@ export function createApp() {
   // Suivi de l'entonnoir : clic sur « Continuer » (le prénom n'est pas enregistré ici).
   app.post('/i/evt', async (req, res) => {
     const code = String(req.query.c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || null;
-    if (req.query.k === 'continue') await query(`insert into invite_events (kind, code) values ('continue',$1)`, [code]).catch(() => {});
+    const rcode = String(req.query.r || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    if (req.query.k === 'continue' && rcode) await query(`insert into relance_events (relance_id, kind, device) select id, 'continue', $2 from relances where code=$1`, [rcode, deviceOf(req)]).catch(() => {});
+    else if (req.query.k === 'continue') await query(`insert into invite_events (kind, code) values ('continue',$1)`, [code]).catch(() => {});
     res.sendStatus(204);
   });
 
@@ -376,7 +382,7 @@ export function createApp() {
     const filter = MEMBER_FILTERS[req.query.f] ? req.query.f : 'all';
     const counts = await one(`select ${Object.entries(MEMBER_FILTERS).map(([k, w]) => `count(*) filter (where ${w})::int as ${k}`).join(', ')} from members m`);
     const members = await loadMembers(MEMBER_FILTERS[filter]);
-    res.send(prospectionView({ company: req.company, members, counts, filter, inviteUrl: await mainInviteUrl(req), todo: counts.todo }));
+    res.send(prospectionView({ company: req.company, members, counts, filter, inviteUrl: await mainInviteUrl(req), todo: counts.todo, stats: await linkStats(MAIN_INVITE_CODE, 7) }));
   });
   // Ajouter des invitations à une personne (+1, +5). On reste en nombre limité : 100 au plus.
   app.post('/early-adopters/:id/invites', auth, async (req, res) => {

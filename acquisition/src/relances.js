@@ -94,7 +94,9 @@ export async function listRelances() {
       (select count(*)::int from ab_events e where e.member_id=m.id and e.kind='forward_click') as forwarded,
       (select count(*)::int from campaign_responses x join campaigns c on c.id=x.campaign_id where c.member_id=m.id) as participants,
       (select count(*)::int from campaign_responses x join campaigns c on c.id=x.campaign_id where c.member_id=m.id and x.state='done') as answers,
-      (select count(*)::int from ab_events e where e.member_id=m.id and e.kind='referent_click') as contacted_lemo
+      (select count(*)::int from ab_events e where e.member_id=m.id and e.kind='referent_click') as contacted_lemo,
+      (select count(*)::int from relance_events v where v.relance_id=r.id and v.kind='view') as views,
+      (select count(*)::int from relance_events v where v.relance_id=r.id and v.kind='start') as starts
     from relances r left join members m on m.relance_id=r.id
     where not r.generic
     order by coalesce(m.updated_at, r.updated_at, r.created_at) desc`);
@@ -140,6 +142,7 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
   await query('delete from opt_outs where phone_hash=$1', [hash]);
   const m = await one('select * from members where phone_hash=$1', [hash]);
   await logEvent(m.id, 'R', 'relance_start');
+  await query(`insert into relance_events (relance_id, kind) values ($1,'start')`, [r.id]).catch(() => {});
   if (!r.generic) notifyDemoStarted({ firstName: m.first_name || r.first_name, org: r.org }).catch((e) => console.error('[alerte]', e.message));
   if (scenario) {
     await runScenario(msg.phone, m, r, 0);
@@ -517,4 +520,16 @@ export async function genericChoice(msg, member, choice) {
   await query(`update members set state='awaiting_campaign_topic', updated_at=now() where id=$1`, [member.id]);
   await reply(msg.phone, "Sur quel sujet voulez-vous l'avis de votre public ?\n\nPar exemple : l'accueil de votre boutique ce week-end, la réunion d'équipe de ce matin. En une phrase, par écrit ou en vocal.");
   return 'generic_campaign';
+}
+
+// Mesure d'un lien de démo sur une période : visites (robots d'aperçu exclus), bouton touché, arrivée sur WhatsApp, démos terminées.
+export async function linkStats(code, days = 7) {
+  return one(`select
+      count(*) filter (where e.kind='view')::int as views,
+      count(*) filter (where e.kind='view' and e.device='mobile')::int as mobile,
+      count(*) filter (where e.kind='continue')::int as continues,
+      count(*) filter (where e.kind='start')::int as starts,
+      (select count(*)::int from members m where m.relance_id=r.id and m.state='experienced' and m.updated_at > now() - make_interval(days => $2)) as done
+    from relances r left join relance_events e on e.relance_id=r.id and e.created_at > now() - make_interval(days => $2)
+    where r.code=$1 group by r.id`, [code, days]);
 }

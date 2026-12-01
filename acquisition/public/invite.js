@@ -163,7 +163,7 @@
       input.focus();
       return;
     }
-    if (!tracked && !DEMO) { // suivi de l'entonnoir (le prénom n'est pas transmis)
+    if (!tracked && !DEMO && !CFG.relance) { // suivi de l'entonnoir (le prénom n'est pas transmis)
       tracked = true;
       try { navigator.sendBeacon && navigator.sendBeacon('/i/evt?k=continue' + (CFG.code ? '&c=' + encodeURIComponent(CFG.code) : '')); } catch (_) {}
     }
@@ -173,6 +173,9 @@
   // L'orbe se contracte puis se déplie en onde vocale, et WhatsApp s'ouvre aussitôt.
   function go(prenom, from) {
     input.blur();
+    if (CFG.relance && !DEMO) { // mesure du lien de démo : prénom saisi ou bouton touché
+      try { navigator.sendBeacon && navigator.sendBeacon('/i/evt?k=continue&r=' + encodeURIComponent(String(CFG.relance.code).split(' ')[0])); } catch (_) {}
+    }
     orb.gather();
     fallback.href = waLink(prenom);
     fallback.classList.remove('is-visible');
