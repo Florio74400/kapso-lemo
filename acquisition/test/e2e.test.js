@@ -908,14 +908,16 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.equal(outs.length, 2, 'deux messages d’accueil');
   assert.equal(outs[0], "Bonjour Margot, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé cette démo.");
   assert.equal(outs[1], 'Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._');
-  // Récit trop court : relance, puis une relance de plus (pas d'exemple inventé)
-  await say(G, 'Bof, la boulangerie.');
+  // Récit trop court : une seule relance, puis LEMO analyse une situation type (pas de deuxième relance)
+  await say(G, 'Tout ok');
   assert.match(await lastOut(G), /_Conseil : le vocal est le plus simple et le plus rapide\._$/);
-  await say(G, 'Attente longue.');
-  assert.match(await lastOut(G), /_Conseil : le vocal est le plus simple et le plus rapide\._$/);
-  assert.equal((await one('select extra_probe from members where phone_hash=$1', [phoneHash(G)])).extra_probe, true);
-  await say(G, 'Ce matin, réunion tendue avec un client, puis un vrai soulagement quand on a trouvé une solution ensemble avant midi.');
-  assert.doesNotMatch((await outsOf(G)).map((x) => x.body).join('\n'), /très peu d'informations/);
+  await say(G, 'Top');
+  const short = (await outsOf(G)).map((x) => x.body);
+  const ex = short.findIndex((b) => b.startsWith('Merci ! Pour vous montrer ce que LEMO capte, prenons une situation type :'));
+  assert.ok(ex > 0, 'situation type annoncée');
+  assert.match(short[ex], /Samedi soir, table réservée à 20 h/);
+  assert.ok(short[ex + 1].startsWith('*Vu par LEMO'), 'puis la synthèse');
+  assert.equal(short.filter((b) => /_Conseil : le vocal/.test(b)).length, 1, 'une seule relance');
   await say(G, 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (GENTST)', { profileName: 'Margot Durand' });
   await say(G, 'Ce matin, réunion tendue avec un client, puis un vrai soulagement quand on a trouvé une solution ensemble avant midi.');
   await say(G, 'Le moment où il a souri en disant enfin une bonne nouvelle, ça a tout changé pour la journée.');
