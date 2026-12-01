@@ -412,7 +412,7 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   assert.ok(!outs.some((b) => /^\[image\]/.test(b)), 'ni courbe ni vue dirigeant');
   const synth = outs[6];
   assert.match(synth, /^\*Vu par LEMO, à chaud\*\n\*Ressenti :\* /);
-  assert.match(synth, /\n\n\*Enquête de satisfaction, à J\+4\*\nIl aurait fallu retrouver le mail.*Réponse type : \*7\/10\*, « Bien, rien à signaler\. »/);
+  assert.match(synth, /\n\n\*Réponse probable à une enquête de satisfaction, à J\+4\*\nIl aurait fallu retrouver le mail.*Réponse type : \*7\/10\*, « Bien, rien à signaler\. »/);
   assert.match(synth, /\n\n\*La différence\*\nVous avez raconté ce moment à chaud.*WhatsApp.*le moment le plus fort et la fin/);
   assert.doesNotMatch(synth, /plus riche|[—–]/);
   const invite = outs[7];
@@ -916,7 +916,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   await say(G, 'Le moment où il a souri en disant enfin une bonne nouvelle, ça a tout changé pour la journée.');
   const rows = await outsOf(G);
   const synth = rows.find((o) => o.body.startsWith('*Vu par LEMO')).body;
-  assert.match(synth, /\*Enquête à J\+4 :\*/);
+  assert.match(synth, /\*Réponse probable à une enquête à J\+4 :\*/);
   assert.match(synth, /\*La différence :\* à chaud/);
   const last = rows.at(-1);
   assert.equal(last.kind, 'interactive');

@@ -206,7 +206,7 @@ export function synthesisMessage(r) {
     // Démo générique : court et percutant.
     return [
       ['*Vu par LEMO, à chaud*', ...lines.map((l) => `*${l.label} :* ${l.text}`), r.quote ? `_« ${r.quote} »_` : null].filter(Boolean).join('\n'),
-      `*Enquête à J+4 :* *${r.survey_score}/10*, « ${comment} »`,
+      `*Réponse probable à une enquête à J+4 :* *${r.survey_score}/10*, « ${comment} »`,
       "*La différence :* à chaud, vous avez donné le détail qui fait basculer une expérience. À J+4, il ne reste qu'une note, sans explication, trop tard pour agir.",
     ].join('\n\n');
   }
@@ -215,7 +215,7 @@ export function synthesisMessage(r) {
     ['*Vu par LEMO, à chaud*', ...lines.map((l) => `*${l.label} :* ${l.text}`), r.quote ? `_« ${r.quote} »_` : null].filter(Boolean).join('\n'),
     r.account_link && r.account_org ? [`*Et pour ${r.account_org}*`, r.account_link].join('\n') : null,
     [
-      '*Enquête de satisfaction, à J+4*',
+      '*Réponse probable à une enquête de satisfaction, à J+4*',
       `Il aurait fallu retrouver le mail, ouvrir le lien, vous souvenir et remplir le questionnaire. Réponse type : *${r.survey_score}/10*, « ${comment} ». ${r.survey_lost || ''}`.trim(),
     ].join('\n'),
     [
