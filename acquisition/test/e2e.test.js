@@ -878,9 +878,9 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
       'Hey LEMO, je souhaite tester le fonctionnement et l’analyse')`);
   const UA = { 'user-agent': 'Mozilla/5.0 (iPhone)' };
   const page = await fetch(`${base}/r/GENTST`, { headers: UA }).then((x) => x.text());
-  assert.match(page, /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO\."/);
-  assert.match(page, /og:description" content="Une invitation privée\."/);
-  assert.match(page, /Florio vous invite à tester<br>l’analyse émotionnelle LEMO\./);
+  assert.match(page, /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
+  assert.match(page, /og:description" content="Une invitation privée\. Vivez la data émotionnelle en temps réel, en un message WhatsApp\."/);
+  assert.match(page, /Florio vous invite à tester<br>l’analyse émotionnelle LEMO<br>sur WhatsApp\./);
   const G = '33600999888';
   await say(G, 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (GENTST)', { profileName: 'Margot Durand' });
   const outsOf = async (phone) => (await query(`select body, kind from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)]));
@@ -908,7 +908,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   assert.ok(share.includes(encodeURIComponent(`/r/LEMO/${m.invite_code}`)) || share.includes(encodeURIComponent(`/r/LEMO/`)), 'lien personnel');
   await query(`update relances set code='LEMO' where code='GENTST'`);
   const invPage = await fetch(`${base}/r/LEMO/${m.invite_code}`, { headers: UA }).then((x) => x.text());
-  assert.match(invPage, /og:title" content="Margot vous invite à tester l’analyse émotionnelle LEMO\."/);
+  assert.match(invPage, /og:title" content="Margot vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
   assert.match(invPage, new RegExp(`"code":"LEMO ${m.invite_code}"`), 'le message prêt porte le code de Margot');
   const I1 = '33600555001';
   await say(I1, `Hey LEMO, je souhaite tester le fonctionnement et l’analyse (LEMO ${m.invite_code})`);
@@ -934,8 +934,8 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   // Le lien d'invitation du CRM, en Prospection
   const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const pros = await fetch(`${base}/prospection?f=all`, { headers: { cookie: ck } }).then((x) => x.text());
-  assert.match(pros, /data-copy="[^"]*\/r\/LEMO\/VIP"/);
-  assert.match(await fetch(`${base}/r/LEMO/VIP`, { headers: UA }).then((x) => x.text()), /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO\."/);
+  assert.match(pros, /data-copy="[^"]*\/r\/LEMO\/INVITE"/);
+  assert.match(await fetch(`${base}/r/LEMO/INVITE`, { headers: UA }).then((x) => x.text()), /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
   assert.match(pros, /<div class="lbl">Son moment<\/div><p class="q">Ce matin, réunion tendue/);
   assert.match(pros, /invité par Margot Durand/);
   assert.doesNotMatch(await fetch(`${base}/relances`, { headers: { cookie: ck } }).then((x) => x.text()), /\/r\/LEMO/);

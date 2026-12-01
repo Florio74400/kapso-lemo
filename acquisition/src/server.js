@@ -157,8 +157,8 @@ export function createApp() {
       const who = req.params.inviter ? await one('select invite_code, first_name from members where invite_code=$1', [String(req.params.inviter).toUpperCase()]) : null;
       inviterCode = who?.invite_code || null;
       const name = who ? String(who.first_name || '').trim().split(/\s+/)[0] : config.founderName;
-      r.landing_title = name ? `${name} vous invite à tester\nl’analyse émotionnelle LEMO.` : 'Vous avez reçu une invitation à tester\nl’analyse émotionnelle LEMO.';
-      r.preview_desc = 'Une invitation privée.';
+      r.landing_title = name ? `${name} vous invite à tester\nl’analyse émotionnelle LEMO\nsur WhatsApp.` : 'Vous avez reçu une invitation à tester\nl’analyse émotionnelle LEMO\nsur WhatsApp.';
+      r.preview_desc = 'Une invitation privée. Vivez la data émotionnelle en temps réel, en un message WhatsApp.';
     }
     const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(relanceText(r, inviterCode))}`;
     res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: { ...r, wa_text: r.wa_message, inviter_code: inviterCode, inviter_path: req.params.inviter || null } }));
@@ -363,9 +363,9 @@ export function createApp() {
   // (ses invités lui sont rattachés), sinon le lien général.
   async function mainInviteUrl(req) {
     const generic = await one(`select code from relances where code=$1 and not draft`, [MAIN_INVITE_CODE]);
-    // « VIP » ne peut pas être un code d'invitation généré (6 caractères) : la page affiche le prénom du fondateur.
+    // « INVITE » ne peut pas être un code d'invitation généré (pas de I) : la page affiche le prénom du fondateur.
     // Changer ce suffixe force WhatsApp à recalculer l'aperçu du lien.
-    if (generic) return `${config.publicUrl}/r/${generic.code}/VIP`;
+    if (generic) return `${config.publicUrl}/r/${generic.code}/INVITE`;
     const owner = (req.company.owner_phones || [])[0];
     const me = owner ? await one('select invite_code from members where phone_hash=$1', [phoneHash(owner)]) : null;
     return `${config.publicUrl}/i${me?.invite_code ? `/${me.invite_code}` : ''}`;
