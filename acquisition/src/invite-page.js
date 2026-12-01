@@ -37,7 +37,7 @@ export function invitePage({ wa, waNumber = '', base, inviter, code = null, rela
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:image" content="${esc(base)}/public/lemo-thumb.png?v=${THUMB_VERSION}">
 <meta property="og:image:width" content="200"><meta property="og:image:height" content="200">
-<meta property="og:url" content="${esc(base)}${relance ? `/r/${esc(relance.code)}${relance.inviter_path ? `/${esc(relance.inviter_path)}` : ''}` : `/i${code ? `/${esc(code)}` : ''}`}">
+<meta property="og:url" content="${relance?.og_url ? esc(relance.og_url) : `${esc(base)}${relance ? `/r/${esc(relance.code)}${relance.inviter_path ? `/${esc(relance.inviter_path)}` : ''}` : `/i${code ? `/${esc(code)}` : ''}`}`}">
 <meta name="twitter:card" content="summary">
 <link rel="preload" href="/public/montserrat.woff2" as="font" type="font/woff2" crossorigin>
 <style>

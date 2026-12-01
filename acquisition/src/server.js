@@ -147,7 +147,16 @@ export function createApp() {
   });
 
   // Lien de relance préparé pour un compte : « Bonjour David, Florio vous a préparé une démo LEMO ».
-  app.get(['/r/:code', '/r/:code/:inviter'], async (req, res) => {
+  // Lien de démo. La racine de l'adresse publique (https://demo.lemohq.com/) sert la démo générique, comme /r/LEMO.
+  // Sur toute autre adresse (ancienne adresse Railway, tests), la racine reste l'entrée du CRM.
+  app.get('/', async (req, res, next) => {
+    if (req.hostname !== new URL(config.publicUrl).hostname) return next();
+    req.params = { code: MAIN_INVITE_CODE };
+    req.isRoot = true;
+    return serveRelance(req, res);
+  });
+  app.get(['/r/:code', '/r/:code/:inviter'], (req, res) => serveRelance(req, res));
+  async function serveRelance(req, res) {
     const r = await one('select id, code, first_name, org, draft, generic, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
     if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
     if (r.draft) return res.status(404).send('Cette démo est en cours de préparation.');
@@ -165,8 +174,8 @@ export function createApp() {
       r.preview_desc = 'Une invitation privée. Vivez la data émotionnelle en temps réel, en un message WhatsApp.';
     }
     const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(relanceText(r, inviterCode))}`;
-    res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: { ...r, wa_text: r.wa_message, inviter_code: inviterCode, inviter_path: req.params.inviter || null } }));
-  });
+    res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: { ...r, wa_text: r.wa_message, inviter_code: inviterCode, inviter_path: req.params.inviter || null, og_url: req.isRoot ? `${config.publicUrl}/` : null } }));
+  }
 
   // Suivi de l'entonnoir : clic sur « Continuer » (le prénom n'est pas enregistré ici).
   app.post('/i/evt', async (req, res) => {
@@ -373,7 +382,7 @@ export function createApp() {
     const generic = await one(`select code from relances where code=$1 and not draft`, [MAIN_INVITE_CODE]);
     // « INVITE » ne peut pas être un code d'invitation généré (pas de I) : la page affiche le prénom du fondateur.
     // Changer ce suffixe force WhatsApp à recalculer l'aperçu du lien.
-    if (generic) return `${config.publicUrl}/r/${generic.code}/INVITE`;
+    if (generic) return `${config.publicUrl}/`; // https://demo.lemohq.com/ : la démo générique
     const owner = (req.company.owner_phones || [])[0];
     const me = owner ? await one('select invite_code from members where phone_hash=$1', [phoneHash(owner)]) : null;
     return `${config.publicUrl}/i${me?.invite_code ? `/${me.invite_code}` : ''}`;

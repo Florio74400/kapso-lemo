@@ -1,7 +1,7 @@
 {
   "name": "Démo LEMO",
   "short_name": "Démo LEMO",
-  "start_url": "/",
+  "start_url": "/prospection",
   "display": "standalone",
   "background_color": "#FFFFFF",
   "theme_color": "#FFFFFF",

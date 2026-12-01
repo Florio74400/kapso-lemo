@@ -513,7 +513,7 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   assert.match(loginPage, /placeholder="E-mail"/);
   assert.match(loginPage, /<link rel="apple-touch-icon" sizes="180x180" href="\/public\/apple-touch-icon\.png">/);
   assert.equal((await fetch(`${base}/public/apple-touch-icon.png`)).headers.get('content-type'), 'image/png');
-  assert.match(await fetch(`${base}/public/manifest.webmanifest`).then((r) => r.text()), /"start_url": "\/"/);
+  assert.match(await fetch(`${base}/public/manifest.webmanifest`).then((r) => r.text()), /"start_url": "\/prospection"/);
 
   // Après « Envoyer depuis mon WhatsApp » : passe dans « Contactés »
   const florio = await one('select id from members where phone_hash=$1', [phoneHash(P)]);
@@ -961,8 +961,16 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   // Le lien d'invitation du CRM, en Prospection
   const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const pros = await fetch(`${base}/prospection?f=all`, { headers: { cookie: ck } }).then((x) => x.text());
-  assert.match(pros, /data-copy="[^"]*\/r\/LEMO\/INVITE"/);
+  assert.ok(pros.includes(`data-copy="${config.publicUrl}/"`), 'le lien d’invitation est la racine de l’adresse publique');
   assert.match(await fetch(`${base}/r/LEMO/INVITE`, { headers: UA }).then((x) => x.text()), /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
+  // Racine de l'adresse publique = la démo ; toute autre adresse = entrée du CRM
+  assert.equal((await fetch(`${base}/`, { redirect: 'manual' })).status, 302);
+  const savedUrl = config.publicUrl;
+  config.publicUrl = base;
+  const root = await fetch(`${base}/`, { headers: UA }).then((x) => x.text());
+  config.publicUrl = savedUrl;
+  assert.match(root, /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
+  assert.ok(root.includes(`og:url" content="${base}/"`));
   assert.match(pros, /<div class="lbl">Son moment<\/div><p>Ce matin, réunion tendue/);
   assert.match(pros, /invité par Margot Durand/);
   assert.match(pros, /Demande à être recontacté \(/);
