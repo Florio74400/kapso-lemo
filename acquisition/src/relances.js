@@ -8,7 +8,7 @@ import { config } from './config.js';
 import { query, one } from './db.js';
 import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from './conversation.js';
 import { relanceDraft, scenarioDraft, scenarioReport, relanceFill, relanceStudio, blindSpotQuestion } from './llm.js';
-import { notifyNewFeedback } from './notify.js';
+import { notifyNewFeedback, notifyDemoStarted } from './notify.js';
 import { forwardMessage, logEvent } from './campaigns.js';
 
 const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900);
@@ -139,6 +139,7 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
   await query('delete from opt_outs where phone_hash=$1', [hash]);
   const m = await one('select * from members where phone_hash=$1', [hash]);
   await logEvent(m.id, 'R', 'relance_start');
+  if (!r.generic) notifyDemoStarted({ firstName: r.first_name, org: r.org }).catch((e) => console.error('[alerte]', e.message));
   if (scenario) {
     await runScenario(msg.phone, m, r, 0);
     return 'scenario_welcome';

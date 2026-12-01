@@ -549,7 +549,19 @@ test('alerte au fondateur : notification push sans aucun détail confié', async
   assert.equal(calls[0].url, 'https://ntfy.sh/');
   assert.equal(calls[0].body.topic, 'lemo-test-topic');
   assert.match(calls[0].body.title, /Franz a terminé son parcours/);
-  assert.match(calls[0].body.click, /\/$/);
+  assert.match(calls[0].body.click, /\/prospection$/);
+  // Relance : notification dès l'ouverture de la démo
+  const { notifyDemoStarted } = await import('../src/notify.js');
+  process.env.NTFY_TOPIC = 'lemo-test-topic';
+  globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return { ok: true }; };
+  try {
+    assert.equal(await notifyDemoStarted({ firstName: 'Céline', org: 'ATMB' }), 1);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.NTFY_TOPIC;
+  }
+  assert.match(calls[1].body.title, /Céline \(ATMB\) a commencé la démo/);
+  assert.match(calls[1].body.click, /\/relances$/);
 });
 
 test('synthèse : trois lignes seulement, et transposition en entreprise pour un moment privé', async () => {

@@ -8,15 +8,24 @@ import { one } from './db.js';
 
 export async function notifyNewFeedback({ firstName, inviter, org }) {
   const title = `Démo LEMO : ${firstName || 'quelqu’un'}${org ? ` (${org})` : ''} a terminé son parcours`;
-  const body = `${firstName || 'Un early adopter'}${inviter ? `, invité par ${inviter},` : ''} vient de raconter son moment. Sa fiche et le bouton « Écrire » vous attendent sur la Homepage.`;
-  const link = `${config.publicUrl}/`;
+  const body = `${firstName || 'Quelqu’un'}${inviter ? `, invité par ${inviter},` : ''} a terminé la démo. Sa fiche vous attend dans ${org ? 'Relances' : 'Prospection'}.`;
+  return send({ title, body, link: `${config.publicUrl}/${org ? 'relances' : 'prospection'}`, tag: 'speech_balloon' });
+}
+
+// Relance : le prospect vient d'ouvrir sa démo sur WhatsApp.
+export async function notifyDemoStarted({ firstName, org }) {
+  const title = `Démo LEMO : ${firstName || 'quelqu’un'}${org ? ` (${org})` : ''} a commencé la démo`;
+  return send({ title, body: `${firstName || 'Votre contact'} vient d'ouvrir la démo sur WhatsApp.`, link: `${config.publicUrl}/relances`, tag: 'eyes' });
+}
+
+async function send({ title, body, link, tag }) {
   const jobs = [];
   if (process.env.NTFY_TOPIC) {
     jobs.push(
       fetch('https://ntfy.sh/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic: process.env.NTFY_TOPIC.trim(), title, message: body, click: link, tags: ['speech_balloon'] }),
+        body: JSON.stringify({ topic: process.env.NTFY_TOPIC.trim(), title, message: body, click: link, tags: [tag] }),
       }).then((r) => { if (!r.ok) throw new Error(`ntfy ${r.status}`); }),
     );
   }
