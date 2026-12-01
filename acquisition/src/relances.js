@@ -30,10 +30,11 @@ export const CAPTAIN_SUBJECT = 'J’ai testé LEMO, c’est génial !';
 export const CAPTAIN_WA = '33685531739'; // Florio, team LEMO
 const CAPTAIN_TEXT = 'Bonjour Florio, je viens de tester LEMO, je trouve ça génial. Je souhaiterais avoir plus d’informations.';
 export const captainUrl = () => `https://wa.me/${CAPTAIN_WA}?text=${encodeURIComponent(CAPTAIN_TEXT)}`;
-const GENERIC_INVITES = 5; // invitations par personne
+const GENERIC_INVITES = 3; // invitations par personne
 export const GENERIC_CAMPAIGN_CAP = 3; // réponses par campagne
 const CONTACT_RE = /coordonn|contact|num[ée]ro|t[ée]l[ée]phone|appeler|joindre|mail|rendez-vous|rdv|parler/i;
-export const genericShareText = (code) => `Je viens de tester LEMO, l’analyse émotionnelle en temps réel sur WhatsApp. Testez-le vous aussi, ça prend deux minutes : ${config.publicUrl}/r/LEMO/${code}`;
+// Message transféré par la personne : ni « tu » ni « vous », un angle entreprise, et une mention de confidentialité.
+export const genericShareText = (code) => `Je viens de tester LEMO, l’analyse émotionnelle en temps réel sur WhatsApp. En le testant, j’ai pensé à l’intérêt que ça pourrait avoir en entreprise, pour la relation client comme pour les équipes. Envie d’essayer ? Ça prend deux minutes : ${config.publicUrl}/r/LEMO/${code}\n\n_Réponses confidentielles, traitées dans le respect du RGPD._`;
 
 export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{4,6})(?:\s+([A-Z0-9]{6}))?\)/; // (CODE) ou (CODE INVITEUR)
 // Message prérempli. « {prenom} » est remplacé par le prénom saisi sur la page ; sans prénom, la mention disparaît.
@@ -126,7 +127,7 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     if (inviter && !already) {
       const { n } = await one('select count(*)::int as n from members where invited_by=$1', [inviter.id]);
       if (n >= (inviter.invites_total || GENERIC_INVITES)) {
-        await reply(msg.phone, "Ce lien d'invitation a déjà été utilisé par 5 personnes. Demandez à la personne qui vous l'a envoyé de vous inviter autrement.");
+        await reply(msg.phone, "Ce lien d'invitation a déjà été utilisé par le nombre maximum de personnes. Demandez à la personne qui vous l'a envoyé de vous inviter autrement.");
         return 'invite_full';
       }
     }
@@ -149,8 +150,8 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     return 'scenario_welcome';
   }
   const lines = r.generic ? [
-    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé cette démo.`,
-    "Elle se fait en deux temps : vous la vivez vous-même, puis, si vous le souhaitez, vous pourrez la faire vivre à votre public (3 personnes). Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter.",
+    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO.`,
+    "Pendant deux minutes, vous allez découvrir ce que recevrait l'un de vos clients sur WhatsApp. Mettez-vous dans la peau d'un client : pensez à une situation récente où vous étiez vous-même client. Un passage en magasin, un repas au restaurant, un appel à un service client…\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._",
     r.moment_question,
   ] : [
     `Bonjour ${r.first_name}. Je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Florio vous a préparé cette démo pour ${r.org}.`,
@@ -172,8 +173,8 @@ export async function relanceEnding(member, phone) {
     // Démo générique : trois suites possibles, au choix (ou aucune).
     await reply(
       phone,
-      'Échangez avec la team LEMO, invitez 5 personnes à tester, ou créez une campagne pour avoir le retour de 3 personnes de votre choix.',
-      { buttons: [{ id: 'gen_captain', title: 'Contacter team LEMO' }, { id: 'gen_invite', title: 'Inviter 5 testeurs' }, { id: 'gen_campaign', title: 'Créer une campagne' }] },
+      'Échangez avec la team LEMO, invitez 3 personnes à tester, ou créez une campagne pour avoir le retour de 3 personnes de votre choix.',
+      { buttons: [{ id: 'gen_captain', title: 'Contacter team LEMO' }, { id: 'gen_invite', title: 'Inviter 3 testeurs' }, { id: 'gen_campaign', title: 'Créer une campagne' }] },
     );
     return;
   }
@@ -507,7 +508,7 @@ export async function genericChoice(msg, member, choice) {
     const { n } = await one('select count(*)::int as n from members where invited_by=$1', [member.id]);
     const left = Math.max(0, (member.invites_total || GENERIC_INVITES) - n);
     if (!left) {
-      await reply(msg.phone, 'Vos 5 invitations ont toutes été utilisées. Merci de faire connaître LEMO !');
+      await reply(msg.phone, 'Vos 3 invitations ont toutes été utilisées. Merci de faire connaître LEMO !');
       return 'generic_invite_full';
     }
     await reply(

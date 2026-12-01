@@ -124,10 +124,13 @@ export async function receiveExperience(msg, member) {
     return 'onboarding_unreadable';
   }
   react(msg, '👍'); // premier récit : un pouce
-  const relance = member.relance_id ? await one('select org, pain from relances where id=$1', [member.relance_id]) : null;
-  const { question } = await blindSpotQuestion({ experience: text, firstName: member.first_name, register: 'vous', account: relance?.pain ? relance : null });
-  await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', updated_at=now() where id=$1`, [member.id, text, question]);
-  await reply(msg.phone, question);
+  const relance = member.relance_id ? await one('select org, pain, generic from relances where id=$1', [member.relance_id]) : null;
+  const { question } = await blindSpotQuestion({
+    experience: text, firstName: member.first_name, register: 'vous', account: relance?.pain && !relance.generic ? relance : null,
+    instruction: relance?.generic ? GENERIC_PROBE : '',
+  });
+  await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', extra_probe=false, updated_at=now() where id=$1`, [member.id, text, question]);
+  await reply(msg.phone, relance?.generic ? `${question}\n\n${VOICE_TIP}` : question);
   return 'onboarding_experience';
 }
 
@@ -137,6 +140,11 @@ export function verifiedQuote(quote, ...sources) {
   const q = norm(quote);
   return q.length >= 8 && sources.some((s) => norm(s).includes(q)) ? String(quote).trim().replace(/^[«"“\s]+|[»"”\s]+$/g, '') : null;
 }
+
+// Démo générique : la personne joue un client. La relance la fait raconter largement, ce qui sert à décider.
+const GENERIC_PROBE = "La personne joue un client et raconte une expérience. Pas d'« angle mort » ni de question sur l'émotion seule : invite-la à partager son expérience plus largement, comme à un ami. Le déroulé (avant, pendant, après), ce qu'elle attendait, ce qui l'a marquée ou agacée, ce qu'elle dirait au responsable du lieu. Vise l'information utile à une décision : ce que l'entreprise devrait garder ou corriger. Si le récit est très court, demande clairement de raconter la scène en détail, avec une question ouverte et engageante. 35 mots maximum.";
+const GENERIC_PROBE_2 = "Le récit reste trop court pour être utile. Pose UNE dernière question, précise et concrète, qui demande les éléments manquants : où et quand, ce qui s'est passé exactement, ce qui a manqué, et ce que l'entreprise devrait changer en premier. Ton chaleureux, 35 mots maximum.";
+const VOICE_TIP = '_Conseil : le vocal est le plus simple et le plus rapide._';
 
 // En dessous, le récit est trop maigre pour une analyse honnête : LEMO le dit et analyse un exemple.
 export const THIN_WORDS = 25;
@@ -152,8 +160,17 @@ export async function receiveBlindspot(msg, member) {
     return 'onboarding_unreadable';
   }
   react(msg, smileyFor(answer)); // réponse à la relance : un sourire (ou une réaction d'écoute)
-  const thin = words(member.experience) + words(answer) < THIN_WORDS;
+  let thin = words(member.experience) + words(answer) < THIN_WORDS;
   const relance = member.relance_id ? await one('select org, audience, pain, generic from relances where id=$1', [member.relance_id]) : null;
+  if (relance?.generic && thin && !member.extra_probe) {
+    // Récit encore trop court : une relance de plus, précise, plutôt qu'une analyse sur un exemple.
+    const story = `${member.experience}\n${answer}`;
+    const { question } = await blindSpotQuestion({ experience: story, firstName: member.first_name, register: 'vous', instruction: GENERIC_PROBE_2 });
+    await query(`update members set experience=$2, followup=$3, extra_probe=true, updated_at=now() where id=$1`, [member.id, story, question]);
+    await reply(msg.phone, `${question}\n\n${VOICE_TIP}`);
+    return 'onboarding_extra_probe';
+  }
+  if (relance?.generic) thin = false; // après deux relances, on analyse ce qui a été dit, sans exemple inventé
   const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin, sector: member.sector, relance: relance?.generic ? null : relance });
   if (relance?.generic) report.compact = true;
   report.thin = thin && Boolean(report.example);
