@@ -281,6 +281,16 @@ export async function receiveScenarioAnswer(msg, member) {
 async function finishScenario(phone, member, r) {
   const m = await one('select * from members where id=$1', [member.id]);
   const answers = m.scenario_answers || [];
+  if (r.silent_end) {
+    // Fin sur un merci : la dernière réponse est son avis sur la démo, transmis au fondateur.
+    let code = m.invite_code;
+    for (let i = 0; !code && i < 8; i++) { const c = newCode(); if (!(await one('select 1 from members where invite_code=$1', [c]))) code = c; }
+    const report = { scenario: true, feedback: answers.filter((a) => a.kind === 'question' || a.kind === 'followup').at(-1)?.answer || null };
+    await query(`update members set report=$2, invite_code=$3, state='experienced', updated_at=now() where id=$1`, [m.id, JSON.stringify(report), code]);
+    await logEvent(m.id, 'R', 'scenario_done');
+    notifyNewFeedback({ firstName: m.first_name, org: r.org }).catch((e) => console.error('[alerte]', e.message));
+    return;
+  }
   const report = await scenarioReport({ org: r.org, audience: r.audience, pain: r.pain, answers });
   report.scenario = true;
   report.quote = report.quote && answers.some((a) => norm(a.answer).includes(norm(report.quote))) ? report.quote : null;

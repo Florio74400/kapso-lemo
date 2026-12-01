@@ -1009,6 +1009,15 @@ test('scénario : formulaire WhatsApp (cases à cocher) et bouton « Prévenir u
   const outs = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(F)])).map((x) => x.body);
   assert.ok(outs.includes(`C'est noté. Vous suivez :\n• ${opts[0]}\n• ${opts[4]}`));
   assert.match(outs.at(-1), /\[Prévenir un usager\] https:\/\/wa\.me\/\?text=Alerte%20ATMB.*%2Fr%2FFLOTST$/);
+  // Fin sur un simple merci : son avis est gardé, pas de synthèse
+  await query(`update relances set silent_end=true where code='FLOTST'`);
+  const before = outs.length;
+  await say(F, 'Très clair, on en reparle vite.');
+  const after = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(F)])).map((x) => x.body);
+  assert.equal(after.length, before, 'aucun message de synthèse');
+  const m = await one('select state, report from members where phone_hash=$1', [phoneHash(F)]);
+  assert.equal(m.state, 'experienced');
+  assert.equal(m.report.feedback, 'Très clair, on en reparle vite.');
 });
 
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {
