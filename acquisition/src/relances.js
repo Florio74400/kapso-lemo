@@ -32,6 +32,9 @@ export const CAPTAIN_WA = '33685531739'; // Florio, team LEMO
 const CAPTAIN_TEXT = 'Bonjour Florio, je viens de tester LEMO, je trouve ça génial. Je souhaiterais avoir plus d’informations.';
 export const captainUrl = () => `https://wa.me/${CAPTAIN_WA}?text=${encodeURIComponent(CAPTAIN_TEXT)}`;
 const GENERIC_INVITES = 3; // invitations par personne
+const TEAM_INVITES = 100000; // équipe LEMO : pas de limite en pratique
+const isTeam = (phone) => config.teamPhones.includes(String(phone || '').replace(/[^0-9]/g, ''));
+const invitesFor = (phone) => (isTeam(phone) ? TEAM_INVITES : GENERIC_INVITES);
 export const GENERIC_CAMPAIGN_CAP = 3; // réponses par campagne
 const CONTACT_RE = /coordonn|contact|num[ée]ro|t[ée]l[ée]phone|appeler|joindre|mail|rendez-vous|rdv|parler/i;
 // Message transféré par la personne : ni « tu » ni « vous », un angle entreprise, et une mention de confidentialité.
@@ -123,11 +126,11 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
   // Lien d'invitation d'une personne (/r/LEMO/CODE) : 5 invitations au plus, puis le lien ne sert plus.
   let inviter = null;
   if (r.generic && inviterCode) {
-    inviter = await one('select id, invites_total from members where invite_code=$1 and phone_hash<>$2', [String(inviterCode).toUpperCase(), hash]);
+    inviter = await one('select id, invites_total, phone from members where invite_code=$1 and phone_hash<>$2', [String(inviterCode).toUpperCase(), hash]);
     const already = inviter && (await one('select 1 from members where phone_hash=$1 and invited_by=$2', [hash, inviter.id]));
     if (inviter && !already) {
       const { n } = await one('select count(*)::int as n from members where invited_by=$1', [inviter.id]);
-      if (n >= (inviter.invites_total || GENERIC_INVITES)) {
+      if (!isTeam(inviter.phone) && n >= (inviter.invites_total || GENERIC_INVITES)) {
         await reply(msg.phone, "Ce lien d'invitation a déjà été utilisé par le nombre maximum de personnes. Demandez à la personne qui vous l'a envoyé de vous inviter autrement.");
         return 'invite_full';
       }
@@ -139,7 +142,7 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
        invites_total=excluded.invites_total, opted_out_at=null, sector=null, state=excluded.state,
        scenario_step=null, scenario_answers='[]'::jsonb, report=null, experience=null, followup=null, blindspot=null, updated_at=now()`,
     // Lien partagé (scénario) : chaque personne garde le nom de son profil WhatsApp, pour savoir qui a fait la démo.
-    [hash, msg.phone, r.generic ? (String(msg.body || '').match(NAME_RE)?.[1]?.trim() || msg.profileName || null) : scenario && msg.profileName ? msg.profileName : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? GENERIC_INVITES : 5, inviter?.id || null],
+    [hash, msg.phone, r.generic ? (String(msg.body || '').match(NAME_RE)?.[1]?.trim() || msg.profileName || null) : scenario && msg.profileName ? msg.profileName : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? invitesFor(msg.phone) : 5, inviter?.id || null],
   );
   await query('delete from opt_outs where phone_hash=$1', [hash]);
   const m = await one('select * from members where phone_hash=$1', [hash]);
@@ -513,6 +516,11 @@ export async function genericChoice(msg, member, choice) {
   }
   if (choice === 'gen_invite') {
     const { n } = await one('select count(*)::int as n from members where invited_by=$1', [member.id]);
+    if (isTeam(member.phone)) {
+      await reply(msg.phone, 'Voici votre lien personnel, sans limite d’invitations. Touchez le bouton, choisissez les personnes, le message est prêt.',
+        { cta: { text: 'Partager le lien', url: `https://wa.me/?text=${encodeURIComponent(genericShareText(member.invite_code))}` } });
+      return 'generic_invite';
+    }
     const left = Math.max(0, (member.invites_total || GENERIC_INVITES) - n);
     if (!left) {
       await reply(msg.phone, 'Vos 3 invitations ont toutes été utilisées. Merci de faire connaître LEMO !');

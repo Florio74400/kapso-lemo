@@ -965,6 +965,14 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   await say('33600555003', `Hey LEMO, je souhaite tester (LEMO ${m.invite_code})`);
   await say('33600555006', `Hey LEMO, je souhaite tester (LEMO ${m.invite_code})`);
   assert.match(await lastOut('33600555006'), /déjà été utilisé par le nombre maximum de personnes/);
+  // Équipe LEMO : invitations illimitées
+  config.teamPhones.push('33600888000');
+  await query(`insert into members (phone_hash, phone, first_name, track, relance_id, invites_total, state, invite_code) select $1, '33600888000', 'Riad', 'relance', id, 3, 'experienced', 'TEAMRD' from relances where code='LEMO'`, [phoneHash('33600888000')]);
+  for (const p of ['33600888001', '33600888002', '33600888003', '33600888004', '33600888005']) await say(p, `Hey LEMO, je souhaite tester (LEMO TEAMRD)`);
+  assert.equal((await one(`select count(*)::int as n from members where invited_by=(select id from members where invite_code='TEAMRD')`)).n, 5, 'pas de limite pour l’équipe');
+  await say('33600888000', 'Inviter 3 testeurs', { buttonId: 'gen_invite' });
+  assert.match(await lastOut('33600888000'), /^Voici votre lien personnel, sans limite d’invitations\./);
+  config.teamPhones.pop();
 
   // Le lien d'invitation du CRM, en Prospection
   const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
