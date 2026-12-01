@@ -802,11 +802,11 @@ const PILL = { todo: ['À contacter', '#FDEBD8', '#A4480B'], wip: ['En cours', '
 const prospectState = (m) => (m.opted_out_at ? 'stop' : m.contacted_at ? 'done' : m.report ? 'todo' : 'wip');
 const pill = (k, n = null) => `<span class="sp" style="background:${PILL[k][1]};color:${PILL[k][2]}"><i style="background:${PILL[k][2]}"></i>${PILL[k][0]}${n === null ? '' : ` · ${n}`}</span>`;
 const LIST_CSS = `<style>
-.pl{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start;margin-top:14px}
+.pl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start;margin-top:14px}
 .rows{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
-.pr{display:grid;grid-template-columns:minmax(90px,130px) 112px minmax(0,1fr) 64px;gap:12px;align-items:center;padding:13px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:12px;align-items:center;padding:13px 16px;border-bottom:1px solid var(--line);cursor:pointer}
 .pr:last-of-type{border-bottom:0}.pr:hover{background:#FAFAFB}.pr.sel{background:#F4F5FF}
-.pr .nm{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr .src{color:var(--mute);font-size:12px;margin-top:2px}
+.pr .nm{font-weight:600;font-size:15px;overflow-wrap:anywhere}.pr .sn{display:none}.pr .src{color:var(--mute);font-size:12px;margin-top:2px}
 .pr .sn{color:#444;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr .dt{color:var(--mute);font-size:12.5px;text-align:right;white-space:nowrap}
 .sp{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 10px;font-size:12.5px;font-weight:600;white-space:nowrap}.sp i{width:7px;height:7px;border-radius:50%}
 .flt{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}.flt a{text-decoration:none;border-radius:99px;outline:2px solid transparent}.flt a.on{outline-color:#1A1A1A}
@@ -819,7 +819,7 @@ const LIST_CSS = `<style>
 .panel .lemo,.pr .det .lemo{background:#F7F8FF;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5;margin-top:14px}
 .panel .act,.pr .det .act{margin-top:16px;display:flex;gap:8px;flex-wrap:wrap}
 @media (max-width:900px){.pl{grid-template-columns:1fr}.panel{display:none}
-  .pr{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.pr .sn{grid-column:1/-1;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.pr .dt{grid-row:1;grid-column:2;text-align:right}.pr .st{grid-column:1}
+  .pr{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.pr .sn{display:block;grid-column:1/-1;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.pr .dt{grid-row:1;grid-column:2;text-align:right}.pr .st{grid-column:1}
   .pr.sel .det{display:block;grid-column:1/-1;padding-top:4px}.pr.sel .det .hd,.pr.sel .det>.src{display:none}.pr.sel .sn{-webkit-line-clamp:unset;display:none}}
 </style>`;
 function prospectRow(m) {
