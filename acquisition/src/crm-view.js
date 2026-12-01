@@ -886,7 +886,7 @@ function relanceCard(r, base, invite) {
     : `${quoteBlock('Son moment', r.experience)}${quoteBlock('Sa réponse à la relance', r.blindspot && !rep.feedback ? r.blindspot : null)}`;
   const edit = r.draft || scn ? `/relances/${r.id}/atelier` : `/relances/${r.id}`;
   return `<article class="pc">
-  <header><div class="avatar">${esc(initials(r.org))}</div><div class="who"><div class="name">${esc(r.org)}</div><div class="meta">${esc([r.first_name, r.role].filter(Boolean).join(' · ') || 'Contact à préciser')}</div></div>
+  <header><div class="avatar">${esc(initials(r.org))}</div><div class="who"><div class="name">${esc(r.org)}</div><div class="meta">${esc([r.first_name, r.role].filter(Boolean).join(' · ') || 'Contact à préciser')}${r.member_id ? ` · démo faite par ${esc(r.member_name || 'inconnu')}${r.member_phone ? ` (${esc(phoneFmt(r.member_phone))})` : ''}` : ''}</div></div>
     <span class="pill"><span class="dot ${dot}"></span>${esc(label)}</span></header>
   ${r.member_id && (answers.length || r.experience) ? `${collected}${lemoBlock(rep)}${rep.feedback ? quoteBlock('Son avis sur la démo', rep.feedback) : ''}` : `<p class="empty-c">${r.draft ? 'Démo en préparation avec l’IA.' : r.pain ? esc(r.pain) : 'Rien de reçu pour l’instant.'}</p>`}
   <details><summary>Voir le message d’envoi et le parcours</summary><div>

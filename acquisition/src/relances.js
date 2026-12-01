@@ -90,7 +90,7 @@ export function relanceInvite(r) {
 
 export async function listRelances() {
   const rows = await query(`select r.*,
-      m.id as member_id, m.state as member_state, m.updated_at as member_updated_at, m.report, m.experience, m.followup, m.blindspot, m.scenario_answers,
+      m.id as member_id, m.state as member_state, m.updated_at as member_updated_at, m.report, m.experience, m.followup, m.blindspot, m.scenario_answers, m.first_name as member_name, m.phone as member_phone,
       (select count(*)::int from ab_events e where e.member_id=m.id and e.kind='forward_click') as forwarded,
       (select count(*)::int from campaign_responses x join campaigns c on c.id=x.campaign_id where c.member_id=m.id) as participants,
       (select count(*)::int from campaign_responses x join campaigns c on c.id=x.campaign_id where c.member_id=m.id and x.state='done') as answers,
@@ -134,12 +134,13 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
      on conflict (phone_hash) do update set phone=excluded.phone, first_name=excluded.first_name, track='relance', relance_id=excluded.relance_id, invited_by=coalesce(members.invited_by, excluded.invited_by),
        invites_total=excluded.invites_total, opted_out_at=null, sector=null, state=excluded.state,
        scenario_step=null, scenario_answers='[]'::jsonb, report=null, experience=null, followup=null, blindspot=null, updated_at=now()`,
-    [hash, msg.phone, r.generic ? (String(msg.body || '').match(NAME_RE)?.[1]?.trim() || msg.profileName || null) : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? GENERIC_INVITES : 5, inviter?.id || null],
+    // Lien partagé (scénario) : chaque personne garde le nom de son profil WhatsApp, pour savoir qui a fait la démo.
+    [hash, msg.phone, r.generic ? (String(msg.body || '').match(NAME_RE)?.[1]?.trim() || msg.profileName || null) : scenario && msg.profileName ? msg.profileName : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? GENERIC_INVITES : 5, inviter?.id || null],
   );
   await query('delete from opt_outs where phone_hash=$1', [hash]);
   const m = await one('select * from members where phone_hash=$1', [hash]);
   await logEvent(m.id, 'R', 'relance_start');
-  if (!r.generic) notifyDemoStarted({ firstName: r.first_name, org: r.org }).catch((e) => console.error('[alerte]', e.message));
+  if (!r.generic) notifyDemoStarted({ firstName: m.first_name || r.first_name, org: r.org }).catch((e) => console.error('[alerte]', e.message));
   if (scenario) {
     await runScenario(msg.phone, m, r, 0);
     return 'scenario_welcome';

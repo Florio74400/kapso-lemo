@@ -1030,6 +1030,12 @@ test('scénario : formulaire WhatsApp (cases à cocher) et bouton « Prévenir u
   const m = await one('select state, report from members where phone_hash=$1', [phoneHash(F)]);
   assert.equal(m.state, 'experienced');
   assert.equal(m.report.feedback, 'Très clair, on en reparle vite.');
+  // Après la fin : un seul message « démo terminée », puis plus rien
+  await say(F, 'Et ensuite ?');
+  await say(F, 'Merci');
+  const fin = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(F)])).map((x) => x.body);
+  assert.equal(fin.length, before + 1);
+  assert.match(fin.at(-1), /^Votre démo LEMO est terminée/);
 });
 
 test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', async () => {

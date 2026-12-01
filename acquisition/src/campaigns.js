@@ -79,6 +79,12 @@ export async function isFounder(phone) {
 
 export async function endOfDemo(msg, member) {
   if (!(await recordInbound(msg, { role: 'respondent' }))) return 'ignored:duplicate';
+  // Relance : le message de fin ne part qu'une fois par démo (chaque message envoyé coûte).
+  if (member.track === 'relance') {
+    const shown = await one(`select 1 from ab_events where member_id=$1 and kind='limit_shown'
+      and created_at >= coalesce((select max(created_at) from ab_events where member_id=$1 and kind='relance_start'), 'epoch') limit 1`, [member.id]);
+    if (shown) return 'demo_finished_silent';
+  }
   const total = member.invites_total;
   await reply(
     msg.phone,
