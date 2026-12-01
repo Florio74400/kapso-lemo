@@ -12,7 +12,11 @@
   var REDIRECT_DELAY = 1800; // ms : le temps de voir l'orbe se déplier en onde, puis WhatsApp
   // Le message prérempli « Hey LEMO, c'est <prénom> ! » est celui que LEMO reconnaît pour lancer l'accueil.
   var WA_TEXT = function (prenom) {
-    if (CFG.relance) return (CFG.relance.text || "Hey LEMO, c'est " + CFG.relance.name + ' !') + ' (' + CFG.relance.code + ')';
+    if (CFG.relance) {
+      // Démo générique : le message prêt contient le prénom saisi (« Bonjour LEMO, c'est Danielle. … »).
+      var t = CFG.relance.text || "Hey LEMO, c'est " + (CFG.relance.name || prenom) + ' !';
+      return t.replace('{prenom}', prenom || '') + ' (' + CFG.relance.code + ')';
+    }
     return "Hey LEMO, c'est " + prenom + ' !' + (CFG.code ? ' (invitation ' + CFG.code + ')' : '');
   };
   var waLink = function (prenom) { return CFG.waNumber ? 'https://wa.me/' + CFG.waNumber + '?text=' + encodeURIComponent(WA_TEXT(prenom)) : CFG.wa; };
@@ -142,7 +146,7 @@
 
   $('start').addEventListener('click', function () {
     orb.ping();
-    if (CFG.relance) { go(CFG.relance.name, s1); return; } // relance : prénom déjà connu, WhatsApp directement
+    if (CFG.relance && CFG.relance.name) { go(CFG.relance.name, s1); return; } // relance : prénom déjà connu, WhatsApp directement
     show(s1, s2, function () { input.focus({ preventScroll: true }); });
   });
 

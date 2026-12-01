@@ -36,7 +36,12 @@ const CONTACT_RE = /coordonn|contact|num[ée]ro|t[ée]l[ée]phone|appeler|joindr
 export const genericShareText = (code) => `Je viens de tester LEMO, l’analyse émotionnelle en temps réel sur WhatsApp. Testez-le vous aussi, ça prend deux minutes : ${config.publicUrl}/r/LEMO/${code}`;
 
 export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{4,6})(?:\s+([A-Z0-9]{6}))?\)/; // (CODE) ou (CODE INVITEUR)
-export const relanceText = (r, inviter = null) => `${r.wa_message || `Hey LEMO, c'est ${r.first_name} !`} (${r.code}${inviter ? ` ${inviter}` : ''})`;
+// Message prérempli. « {prenom} » est remplacé par le prénom saisi sur la page ; sans prénom, la mention disparaît.
+const fillPrenom = (t, prenom = '') => (prenom ? t.replace('{prenom}', prenom) : t.replace(/,?\s*c['’]est \{prenom\}/, '').replace('{prenom}', ''));
+export const relanceText = (r, inviter = null, prenom = '') => `${fillPrenom(r.wa_message || `Hey LEMO, c'est ${r.first_name} !`, prenom)} (${r.code}${inviter ? ` ${inviter}` : ''})`;
+// Prénom écrit dans le message d'arrivée (« … c'est Danielle. »), sinon le nom du profil WhatsApp.
+const NAME_RE = /c['’]est\s+([A-Za-zÀ-ÿ' -]{2,30}?)\s*[.!,(]/i;
+const firstWord = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 export async function relanceExists(code) {
   return Boolean(await one('select 1 from relances where code=$1', [String(code).toUpperCase()]));
 }
@@ -129,7 +134,7 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
      on conflict (phone_hash) do update set phone=excluded.phone, first_name=excluded.first_name, track='relance', relance_id=excluded.relance_id, invited_by=coalesce(members.invited_by, excluded.invited_by),
        invites_total=excluded.invites_total, opted_out_at=null, sector=null, state=excluded.state,
        scenario_step=null, scenario_answers='[]'::jsonb, report=null, experience=null, followup=null, blindspot=null, updated_at=now()`,
-    [hash, msg.phone, r.generic ? msg.profileName || null : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? GENERIC_INVITES : 5, inviter?.id || null],
+    [hash, msg.phone, r.generic ? (String(msg.body || '').match(NAME_RE)?.[1]?.trim() || msg.profileName || null) : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? GENERIC_INVITES : 5, inviter?.id || null],
   );
   await query('delete from opt_outs where phone_hash=$1', [hash]);
   const m = await one('select * from members where phone_hash=$1', [hash]);
@@ -139,8 +144,8 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     return 'scenario_welcome';
   }
   const lines = r.generic ? [
-    "Hello, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé cette démo.",
-    "Elle se fait en deux temps : vous la vivez vous-même, puis vous la faites vivre à votre public. Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter.",
+    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé cette démo.`,
+    "Elle se fait en deux temps : vous la vivez vous-même, puis, si vous le souhaitez, vous pourrez la faire vivre à votre public (3 personnes). Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter.",
     r.moment_question,
   ] : [
     `Bonjour ${r.first_name}. Je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Florio vous a préparé cette démo pour ${r.org}.`,

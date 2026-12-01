@@ -881,11 +881,14 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   assert.match(page, /og:title" content="Florio vous invite à tester l’analyse émotionnelle LEMO sur WhatsApp\."/);
   assert.match(page, /og:description" content="Une invitation privée\. Vivez la data émotionnelle en temps réel, en un message WhatsApp\."/);
   assert.match(page, /Florio vous invite à tester<br>l’analyse émotionnelle LEMO<br>sur WhatsApp\./);
+  assert.match(page, /"relance":\{"code":"GENTST","name":"","text":"[^"]*"\}/, 'pas de prénom connu : la page le demande');
+  assert.match(page, /placeholder="Votre prénom"/);
   const G = '33600999888';
   await say(G, 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (GENTST)', { profileName: 'Margot Durand' });
   const outsOf = async (phone) => (await query(`select body, kind from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(phone)]));
   let outs = (await outsOf(G)).map((x) => x.body);
-  assert.match(outs[0], /^Hello, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience\. Je vous ai préparé cette démo\.$/);
+  assert.match(outs[0], /^Bonjour Margot, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience\. Je vous ai préparé cette démo\.$/);
+  assert.match(outs[1], /^Elle se fait en deux temps : vous la vivez vous-même, puis, si vous le souhaitez, vous pourrez la faire vivre à votre public \(3 personnes\)\./);
   await say(G, 'Ce matin, réunion tendue avec un client, puis un vrai soulagement quand on a trouvé une solution ensemble avant midi.');
   await say(G, 'Le moment où il a souri en disant enfin une bonne nouvelle, ça a tout changé pour la journée.');
   const rows = await outsOf(G);
@@ -912,10 +915,13 @@ test('démo générique (prospection) : « Florio vous invite », fin à trois c
   assert.match(invPage, new RegExp(`"code":"LEMO ${m.invite_code}"`), 'le message prêt porte le code de Margot');
   const I1 = '33600555001';
   await say(I1, `Hey LEMO, je souhaite tester le fonctionnement et l’analyse (LEMO ${m.invite_code})`);
-  assert.match((await outsOf(I1))[0].body, /^Hello, je suis LEMO/);
+  assert.match((await outsOf(I1))[0].body, /^Bonjour, je suis LEMO/);
   assert.equal((await one('select invited_by from members where phone_hash=$1', [phoneHash(I1)])).invited_by, m.id);
   // Limite : 5 personnes par lien
-  for (const p of ['33600555002', '33600555003', '33600555004', '33600555005']) await say(p, `Hey LEMO, je souhaite tester (LEMO ${m.invite_code})`);
+  await say('33600555002', `Bonjour LEMO, c'est Danielle. Je souhaite tester l'analyse émotionnelle. (LEMO ${m.invite_code})`);
+  assert.match((await outsOf('33600555002'))[0].body, /^Bonjour Danielle, je suis LEMO/, 'prénom saisi sur la page');
+  assert.equal((await one('select first_name from members where phone_hash=$1', [phoneHash('33600555002')])).first_name, 'Danielle');
+  for (const p of ['33600555003', '33600555004', '33600555005']) await say(p, `Hey LEMO, je souhaite tester (LEMO ${m.invite_code})`);
   await say('33600555006', `Hey LEMO, je souhaite tester (LEMO ${m.invite_code})`);
   assert.match(await lastOut('33600555006'), /déjà été utilisé par 5 personnes/);
 
