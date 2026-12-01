@@ -9,7 +9,7 @@ import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from '.
 import { notifyNewFeedback } from './notify.js';
 import { sendEnding } from './campaigns.js';
 import { relanceEnding } from './relances.js';
-import { blindSpotQuestion, experienceReport } from './llm.js';
+import { blindSpotQuestion, demoAnswerKind, experienceReport } from './llm.js';
 
 export const INVITES_PER_MEMBER = 5;
 const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900); // rythme entre les messages, comme une vraie conversation
@@ -123,8 +123,9 @@ export async function receiveExperience(msg, member) {
     await reply(msg.phone, "Je n'ai pas pu lire ce message. Racontez-moi ce moment par écrit ou en vocal.");
     return 'onboarding_unreadable';
   }
+  const relance = member.relance_id ? await one('select org, pain, generic, moment_question from relances where id=$1', [member.relance_id]) : null;
+  if (relance?.generic && (await offDemo(msg, text, relance.moment_question))) return 'onboarding_off_demo';
   react(msg, '👍'); // premier récit : un pouce
-  const relance = member.relance_id ? await one('select org, pain, generic from relances where id=$1', [member.relance_id]) : null;
   const { question } = await blindSpotQuestion({
     experience: text, firstName: member.first_name, register: 'vous', account: relance?.pain && !relance.generic ? relance : null,
     instruction: relance?.generic ? GENERIC_PROBE : '',
@@ -143,6 +144,19 @@ export function verifiedQuote(quote, ...sources) {
 
 // Démo générique : la personne joue un client. La relance la fait raconter largement, ce qui sert à décider.
 const GENERIC_PROBE = "La personne joue un client : le patron du dernier restaurant où elle a mangé a confié une mission à LEMO, savoir ce qui donne envie de revenir ou fait hésiter. Pas d'« angle mort » ni de question sur l'émotion seule : invite-la à raconter son repas plus largement, comme à un ami. Le déroulé (accueil, attente, assiette, service, addition), ce qu'elle attendait, ce qui l'a marquée ou agacée, ce qu'elle dirait au patron. Vise l'information utile à une décision : ce que le patron devrait garder ou corriger. Si le récit est très court, demande clairement de raconter la scène en détail, avec une question ouverte et engageante. 35 mots maximum.";
+// Démo générique : demande de contact -> les coordonnées de Florio ; message hors sujet -> rappel que c'est une démo.
+// Dans les deux cas, la question en cours est reposée. Renvoie true si le message a été traité ici.
+export const FOUNDER_CONTACT = 'Florio, de la team LEMO :\nflorio@lemohq.com\n+33 6 85 53 17 39';
+async function offDemo(msg, text, question) {
+  const { kind } = await demoAnswerKind({ question: question || '', answer: text }).catch(() => ({ kind: 'answer' }));
+  if (kind === 'answer') return false;
+  const again = question ? `\n\nPour continuer la démo : ${question}` : '';
+  await reply(msg.phone, kind === 'contact'
+    ? `Vous pouvez joindre ${FOUNDER_CONTACT}${again}`
+    : `Je suis en mode démo : je ne peux pas répondre à cette demande ici.${again}`);
+  return true;
+}
+
 // Démo générique : si les deux réponses sont trop courtes, LEMO analyse cette situation type plutôt que de relancer encore.
 const GENERIC_EXAMPLE = "Samedi soir, table réservée à 20 h. Vingt minutes d'attente debout, sans un mot. Puis le serveur s'excuse, offre l'apéritif, et le plat est excellent. Je reviendrai pour la cuisine, mais l'accueil m'a refroidi.";
 const VOICE_TIP = '_Conseil : le vocal est le plus simple et le plus rapide._';
@@ -160,9 +174,10 @@ export async function receiveBlindspot(msg, member) {
     await reply(msg.phone, "Je n'ai pas pu lire ce message. Vous pouvez me répondre par écrit ou en vocal.");
     return 'onboarding_unreadable';
   }
+  const relance = member.relance_id ? await one('select org, audience, pain, generic from relances where id=$1', [member.relance_id]) : null;
+  if (relance?.generic && (await offDemo(msg, answer, member.followup))) return 'onboarding_off_demo';
   react(msg, smileyFor(answer)); // réponse à la relance : un sourire (ou une réaction d'écoute)
   let thin = words(member.experience) + words(answer) < THIN_WORDS;
-  const relance = member.relance_id ? await one('select org, audience, pain, generic from relances where id=$1', [member.relance_id]) : null;
   const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin, sector: member.sector, relance: relance?.generic ? null : relance, fixedExample: relance?.generic ? GENERIC_EXAMPLE : null });
   if (thin && relance?.generic) report.example = GENERIC_EXAMPLE;
   if (relance?.generic) report.compact = true;

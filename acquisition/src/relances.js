@@ -10,6 +10,7 @@ import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from '.
 import { relanceDraft, scenarioDraft, scenarioReport, relanceFill, relanceStudio, blindSpotQuestion } from './llm.js';
 import { notifyNewFeedback, notifyDemoStarted, notifyContactRequest } from './notify.js';
 import { forwardMessage, logEvent } from './campaigns.js';
+import { FOUNDER_CONTACT } from './onboarding.js';
 
 const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900);
 const pause = (ms) => { keepTyping(); return new Promise((r) => setTimeout(r, ms)); }; // les « … » restent affichés entre deux messages
@@ -25,7 +26,7 @@ async function uniqueCode(table) {
 
 // Message prérempli : « Hey LEMO, c'est Théo ! (ABC123) ». L'ancien format « (relance ABC123) » reste reconnu.
 // Démo générique (prospection) : fin à trois choix. Team LEMO (Florio) sur WhatsApp, 5 invitations, campagne à 3 personnes.
-export const CAPTAIN_EMAIL = 'mehdi@lemohq.com';
+export const CAPTAIN_EMAIL = 'florio@lemohq.com';
 export const CAPTAIN_SUBJECT = 'J’ai testé LEMO, c’est génial !';
 export const CAPTAIN_WA = '33685531739'; // Florio, team LEMO
 const CAPTAIN_TEXT = 'Bonjour Florio, je viens de tester LEMO, je trouve ça génial. Je souhaiterais avoir plus d’informations.';
@@ -483,7 +484,7 @@ export async function genericEnd(msg, member) {
   await logEvent(member.id, 'R', 'limit_shown');
   await reply(
     msg.phone,
-    asksContact ? 'Florio, de la team LEMO, vous répond personnellement.' : 'Vous avez testé la démo LEMO : vous ne pouvez plus écrire de messages ici. Vous pouvez maintenant écrire directement à Florio.',
+    asksContact ? `Vous pouvez joindre ${FOUNDER_CONTACT}` : 'La démo LEMO est terminée : je ne peux pas répondre aux messages ici. Vous pouvez écrire directement à Florio.',
     { cta: { text: 'Écrire à Florio', url: captainUrl() } },
   );
   return 'demo_finished';

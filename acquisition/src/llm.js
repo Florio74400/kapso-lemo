@@ -371,6 +371,23 @@ ${GROUNDING}`,
   );
 }
 
+// Démo générique : la réponse de la personne joue-t-elle le jeu, demande-t-elle un contact, ou sort-elle de la démo ?
+const DemoAnswerKind = z.object({
+  kind: z.enum(['answer', 'contact', 'off_topic']).describe("answer : elle répond, même très court ou vague (« tout ok », « bof », un avis, un détail). contact : elle demande à joindre quelqu'un (coordonnées, numéro, e-mail, rendez-vous, parler à un humain). off_topic : elle sort de la démo (question sur LEMO, le prix ou le fonctionnement, demande sans rapport, message incompréhensible, provocation)."),
+});
+const CONTACT_HINT = /coordonn|contact|num[ée]ro|t[ée]l[ée]phone|appeler|joindre|e-?mail|rendez-vous|\brdv\b|parler [àa]/i;
+export async function demoAnswerKind({ question, answer }) {
+  if (llmMode() === 'simulated') {
+    if (CONTACT_HINT.test(answer)) return { kind: 'contact' };
+    return { kind: /\?\s*$/.test(answer.trim()) ? 'off_topic' : 'answer' };
+  }
+  return structured(
+    DemoAnswerKind,
+    `Tu tries les réponses d'une démo WhatsApp de LEMO. La personne doit répondre à la question posée en se mettant dans la peau d'un client. Dans le doute, réponds « answer » : une réponse courte, vague ou maladroite reste une réponse.`,
+    `<question>${question}</question>\n<reponse>${answer}</reponse>`,
+  );
+}
+
 const Line = z.object({
   label: z.string().describe('1 ou 2 mots : Ressenti, Bascule, Angle mort, Détail, Attente…'),
   text: z.string().describe('Une phrase complète et concrète, 18 mots maximum, vouvoiement.'),

@@ -908,6 +908,12 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.equal(outs.length, 2, 'deux messages d’accueil');
   assert.equal(outs[0], "Bonjour Margot, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé cette démo.");
   assert.equal(outs[1], 'Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._');
+  // Hors démo : question sur LEMO -> rappel + question reposée ; demande de contact -> coordonnées + question reposée
+  await say(G, 'Combien ça coûte ?');
+  assert.equal(await lastOut(G), "Je suis en mode démo : je ne peux pas répondre à cette demande ici.\n\nPour continuer la démo : Pouvez-vous me décrire un moment marquant de votre journée ? Par écrit ou en vocal.");
+  await say(G, 'Je peux avoir votre numéro ?');
+  assert.match(await lastOut(G), /^Vous pouvez joindre Florio, de la team LEMO :\nflorio@lemohq\.com\n\+33 6 85 53 17 39\n\nPour continuer la démo : Pouvez-vous/);
+  assert.equal((await one('select state from members where phone_hash=$1', [phoneHash(G)])).state, 'awaiting_experience', 'la démo attend toujours le récit');
   // Récit trop court : une seule relance, puis LEMO analyse une situation type (pas de deuxième relance)
   await say(G, 'Tout ok');
   assert.match(await lastOut(G), /_Conseil : le vocal est le plus simple et le plus rapide\._$/);
@@ -988,10 +994,10 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   let after = (await outsOf(G)).map((x) => x.body);
   assert.equal(after.length, before + 1);
   assert.equal((await one('select count(*)::int as n from campaigns where member_id=$1', [m.id])).n, 0);
-  assert.match(after.at(-1), /^Vous avez testé la démo LEMO : vous ne pouvez plus écrire de messages ici\. Vous pouvez maintenant écrire directement à Florio\.\n\[Écrire à Florio\] https:\/\/wa\.me\/33685531739/);
+  assert.match(after.at(-1), /^La démo LEMO est terminée : je ne peux pas répondre aux messages ici\. Vous pouvez écrire directement à Florio\.\n\[Écrire à Florio\] https:\/\/wa\.me\/33685531739/);
   await say(G, 'Vous pouvez me donner vos coordonnées ?');
   after = (await outsOf(G)).map((x) => x.body);
-  assert.match(after.at(-1), /^Florio, de la team LEMO, vous répond personnellement\.\n\[Écrire à Florio\]/);
+  assert.match(after.at(-1), /^Vous pouvez joindre Florio, de la team LEMO :\nflorio@lemohq\.com\n\+33 6 85 53 17 39\n\[Écrire à Florio\]/);
 });
 
 test('scénario : choix multiples (« 1 et 4 »), confirmation, alerte, retour libre, fin', async () => {
