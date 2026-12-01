@@ -796,15 +796,81 @@ function prospectCard(m) {
 </article>`;
 }
 
+// Prospection : une ligne par personne, du plus récent au plus ancien, pastille de statut bien visible.
+// Clic sur une ligne : l'état des lieux s'affiche à droite (sur téléphone, il se déplie sous la ligne).
+const PILL = { todo: ['À contacter', '#FDEBD8', '#A4480B'], wip: ['En cours', '#FFF3C4', '#7A5D00'], done: ['Contacté', '#DDF4E4', '#1E7A3C'], stop: ['STOP', '#EEEEF0', '#666'] };
+const prospectState = (m) => (m.opted_out_at ? 'stop' : m.contacted_at ? 'done' : m.report ? 'todo' : 'wip');
+const pill = (k, n = null) => `<span class="sp" style="background:${PILL[k][1]};color:${PILL[k][2]}"><i style="background:${PILL[k][2]}"></i>${PILL[k][0]}${n === null ? '' : ` · ${n}`}</span>`;
+const LIST_CSS = `<style>
+.pl{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start;margin-top:14px}
+.rows{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+.pr{display:grid;grid-template-columns:minmax(90px,130px) 112px minmax(0,1fr) 64px;gap:12px;align-items:center;padding:13px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.pr:last-of-type{border-bottom:0}.pr:hover{background:#FAFAFB}.pr.sel{background:#F4F5FF}
+.pr .nm{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr .src{color:var(--mute);font-size:12px;margin-top:2px}
+.pr .sn{color:#444;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr .dt{color:var(--mute);font-size:12.5px;text-align:right;white-space:nowrap}
+.sp{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 10px;font-size:12.5px;font-weight:600;white-space:nowrap}.sp i{width:7px;height:7px;border-radius:50%}
+.flt{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}.flt a{text-decoration:none;border-radius:99px;outline:2px solid transparent}.flt a.on{outline-color:#1A1A1A}
+.flt .all{display:inline-flex;align-items:center;border-radius:99px;padding:4px 12px;font-size:12.5px;font-weight:600;background:#1A1A1A;color:#fff}
+.det{display:none}
+.panel{position:sticky;top:16px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:18px;max-height:calc(100vh - 40px);overflow:auto}
+.panel .hd{display:flex;justify-content:space-between;gap:10px;align-items:center}.panel .hd b{font-size:17px}
+.panel .lbl,.pr .det .lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:16px 0 5px}
+.panel p,.pr .det p{font-size:14.5px;line-height:1.5;color:#222}
+.panel .lemo,.pr .det .lemo{background:#F7F8FF;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5;margin-top:14px}
+.panel .act,.pr .det .act{margin-top:16px;display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:900px){.pl{grid-template-columns:1fr}.panel{display:none}
+  .pr{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.pr .sn{grid-column:1/-1;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.pr .dt{grid-row:1;grid-column:2;text-align:right}.pr .st{grid-column:1}
+  .pr.sel .det{display:block;grid-column:1/-1;padding-top:4px}.pr.sel .det .hd,.pr.sel .det>.src{display:none}.pr.sel .sn{-webkit-line-clamp:unset;display:none}}
+</style>`;
+function prospectRow(m) {
+  const r = m.report || {};
+  const k = prospectState(m);
+  const lines = lemoLines(r);
+  const wa = m.phone && !m.opted_out_at ? `https://wa.me/${m.phone}?text=${encodeURIComponent(defaultMessage(m))}` : null;
+  const source = m.inviter ? `invité par ${esc(m.inviter)}` : 'lien d’invitation';
+  const camp = (m.campaigns || [])[0];
+  const done = camp ? camp.responses.filter((x) => x.state === 'done') : [];
+  const snippet = m.opted_out_at ? 'A écrit STOP' : m.experience || 'Démo en cours, pas encore de récit';
+  const detail = `<div class="hd"><b>${esc(m.first_name || 'Sans prénom')}</b>${pill(k)}</div>
+    <div class="src" style="color:var(--mute);font-size:12.5px;margin-top:4px">${esc(ago(m.updated_at))} · ${source}${m.phone ? ` · ${esc(phoneFmt(m.phone))}` : ''}</div>
+    ${m.opted_out_at ? '<p style="margin-top:14px">A écrit STOP : réponses supprimées, ne plus contacter.</p>' : ''}
+    ${m.experience ? `<div class="lbl">Son moment</div><p>${esc(m.experience)}</p>` : ''}
+    ${m.blindspot ? `<div class="lbl">${esc(m.followup || 'Relance')}</div><p>${esc(m.blindspot)}</p>` : ''}
+    ${lines.length ? `<div class="lemo"><div class="lbl" style="margin-top:0">Vu par LEMO</div>${lines.map((l) => `<div><strong>${esc(l.label)} :</strong> ${esc(l.text)}</div>`).join('')}</div>` : ''}
+    ${camp ? `<div class="lbl">Sa campagne · ${esc(camp.title)} · ${done.length} retour${done.length > 1 ? 's' : ''}</div><p>« ${esc(camp.question)} »</p>${done.map((x, i) => `<p style="margin-top:6px;font-size:13.5px"><strong>Retour ${i + 1} :</strong> ${lemoLines(x.analysis).map((l) => `${esc(l.label)} : ${esc(l.text)}`).join(' · ')}</p>`).join('')}` : ''}
+    ${wa ? `<div class="act"><a class="wa" href="${esc(wa)}" target="_blank" rel="noopener" data-contacted="${esc(m.id)}">${icon('chat', 16)} Écrire sur WhatsApp</a></div>` : ''}`;
+  return `<div class="pr" data-row>
+    <div><div class="nm">${esc(m.first_name || 'Sans prénom')}</div><div class="src">${source}</div></div>
+    <div class="st">${pill(k)}</div>
+    <div class="sn">${esc(snippet)}</div>
+    <div class="dt">${esc(ago(m.updated_at))}</div>
+    <div class="det">${detail}</div>
+  </div>`;
+}
+const LIST_SCRIPT = `(function(){
+  var panel=document.getElementById('panel'),rows=[].slice.call(document.querySelectorAll('[data-row]'));
+  function pick(r){rows.forEach(function(x){x.classList.toggle('sel',x===r&&!(window.innerWidth<=900&&x.classList.contains('sel')&&x===r&&x._open))});
+    if(window.innerWidth<=900){r._open=!r._open;r.classList.toggle('sel',r._open);return}
+    panel.innerHTML=r.querySelector('.det').innerHTML;bind(panel)}
+  function bind(root){root.querySelectorAll('[data-contacted]').forEach(function(a){a.addEventListener('click',function(e){e.stopPropagation();fetch('/early-adopters/'+a.getAttribute('data-contacted')+'/contacted',{method:'POST'})})})}
+  rows.forEach(function(r){r.addEventListener('click',function(e){if(e.target.closest('a'))return;pick(r)})});
+  bind(document);
+  if(rows[0]&&window.innerWidth>900)pick(rows[0]);
+  document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Lien copié'},function(){prompt('Lien',u)})})});
+})();`;
+
 export function prospectionView({ company, members, counts, filter, inviteUrl, todo = 0 }) {
-  const tabs = [['todo', 'À recontacter'], ['wip', 'En cours'], ['done', 'Contactés'], ['all', 'Tous']];
-  const body = `${CARD_CSS}
-  <div class="head"><div><h1>Prospection</h1><p class="sub">Les personnes arrivées par votre lien d’invitation.</p></div></div>
+  const f = (k, html) => `<a class="${filter === k ? 'on' : ''}" href="/prospection?f=${k}">${html}</a>`;
+  const body = `${CARD_CSS}${LIST_CSS}
+  <div class="head"><div><h1>Prospection</h1><p class="sub">Les personnes arrivées par votre lien d’invitation, de la plus récente à la plus ancienne.</p></div></div>
   <div class="intro"><div><b>Des inconnus.</b> Vous n’avez jamais eu de contact avec ces personnes. Un mentor ou un contact transfère votre lien d’invitation à qui il veut : vous découvrez leur prénom et ce qu’elles racontent quand elles écrivent à LEMO.</div></div>
   <div class="linkbox"><code>${esc(inviteUrl)}</code><button class="wa small" type="button" data-copy="${esc(inviteUrl)}">${icon('link', 16)} Copier le lien d’invitation</button></div>
-  <nav class="tabs2">${tabs.map(([k, l]) => `<a class="${filter === k ? 'on' : ''}" href="/prospection?f=${k}">${l} · ${counts[k] || 0}</a>`).join('')}</nav>
-  <section class="cards">${members.length ? members.map(prospectCard).join('') : '<div class="empty">Personne ici pour l’instant.</div>'}</section>`;
-  return shell({ company, active: 'prospection', todo, title: 'Prospection', body, script: CARD_SCRIPT });
+  <nav class="flt">${f('all', `<span class="all">Tous · ${counts.all || 0}</span>`)}${f('todo', pill('todo', counts.todo || 0))}${f('wip', pill('wip', counts.wip || 0))}${f('done', pill('done', counts.done || 0))}</nav>
+  <div class="pl">
+    <section class="rows">${members.length ? members.map(prospectRow).join('') : '<div class="empty" style="padding:20px">Personne ici pour l’instant.</div>'}</section>
+    <aside class="panel" id="panel"><p style="color:var(--mute)">Choisissez une personne pour voir son état des lieux.</p></aside>
+  </div>`;
+  return shell({ company, active: 'prospection', todo, title: 'Prospection', body, script: LIST_SCRIPT });
 }
 
 function relanceCard(r, base, invite) {

@@ -373,7 +373,7 @@ export function createApp() {
 
   // Prospection : lien d'invitation -> secteur -> démo -> campagne (option B) -> retours.
   app.get('/prospection', auth, async (req, res) => {
-    const filter = MEMBER_FILTERS[req.query.f] ? req.query.f : 'todo';
+    const filter = MEMBER_FILTERS[req.query.f] ? req.query.f : 'all';
     const counts = await one(`select ${Object.entries(MEMBER_FILTERS).map(([k, w]) => `count(*) filter (where ${w})::int as ${k}`).join(', ')} from members m`);
     const members = await loadMembers(MEMBER_FILTERS[filter]);
     res.send(prospectionView({ company: req.company, members, counts, filter, inviteUrl: await mainInviteUrl(req), todo: counts.todo }));
