@@ -183,6 +183,11 @@ test('CRM : connexion, données visibles, cloisonnement entre entreprises', asyn
   assert.equal(qr.headers.get('content-type'), 'image/png');
   const cb = await login('b@test.fr', 'motdepasse-autre');
   assert.equal(await fetch(`${base}/collections/${collection.id}`, { headers: { cookie: cb } }).then((r) => r.status), 404);
+  // Accès supplémentaire : mêmes données que l'admin principal
+  await query(`insert into company_logins (company_id, email, password_hash) values ($1,'equipe@test.fr',$2)`, [collection.company_id, hashPassword('equipe-motdepasse')]);
+  assert.equal(await login('equipe@test.fr', 'mauvais'), undefined);
+  const ce = await login('equipe@test.fr', 'equipe-motdepasse');
+  assert.match(await fetch(`${base}/collections/${collection.id}`, { headers: { cookie: ce } }).then((r) => r.text()), /bruyante/);
 });
 
 test('maintenance : purge selon la durée de conservation', async () => {

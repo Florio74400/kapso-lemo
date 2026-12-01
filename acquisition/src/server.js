@@ -219,7 +219,9 @@ export function createApp() {
     const a = loginAttempts.get(ip) || { n: 0, t: Date.now() };
     if (Date.now() - a.t > 15 * 60 * 1000) Object.assign(a, { n: 0, t: Date.now() });
     if (a.n >= 10) return res.status(429).send(loginView({ logo: MARK, error: 'Trop de tentatives, réessayez dans 15 minutes.' }));
-    const c = await one('select * from companies where lower(admin_email)=lower($1)', [req.body.email || '']);
+    // Admin principal, ou accès supplémentaire rattaché à l'entreprise (company_logins).
+    const c = (await one('select * from companies where lower(admin_email)=lower($1)', [req.body.email || '']))
+      || (await one(`select c.*, l.password_hash as admin_password_hash from company_logins l join companies c on c.id=l.company_id where lower(l.email)=lower($1)`, [req.body.email || '']));
     if (!c || !checkPassword(req.body.password || '', c.admin_password_hash)) {
       a.n++;
       loginAttempts.set(ip, a);
