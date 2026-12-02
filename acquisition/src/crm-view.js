@@ -164,7 +164,9 @@ const initials = (n) => String(n || '?').trim().replace(/^(l['’]\s?|les?\s+|la
 const phoneFmt = (p) => (p ? `+${p}`.replace(/^\+33(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/, '+33 $1 $2 $3 $4 $5') : '');
 
 export function defaultMessage(m) {
-  return m.report?.founder_message || `Bonjour ${m.first_name || ''}, c’est Florio, fondateur de LEMO. Merci d’avoir testé LEMO ! Si cela éveille votre intérêt, seriez-vous disponible pour en discuter ?`.replace('Bonjour ,', 'Bonjour,');
+  // Fin du message unifiée, y compris pour les fiches déjà analysées avec l'ancienne formule.
+  const msg = m.report?.founder_message || `Bonjour ${m.first_name || ''}, c’est Florio, fondateur de LEMO. Merci d’avoir testé LEMO ! Seriez-vous disponible pour en discuter ? 🙂`.replace('Bonjour ,', 'Bonjour,');
+  return msg.replace(/\s*(?:Si cela éveille votre intérêt, s|S)eriez-vous disponible pour en discuter\s*\?\s*(?:🙂)?\s*$/, ' Seriez-vous disponible pour en discuter ? 🙂');
 }
 
 // Invitations d'une personne : combien d'invités sont arrivés, combien il en reste, et de quoi en ajouter.

@@ -425,7 +425,7 @@ export const ExperienceReport = z.object({
   survey_score: z.number().int().describe('Note sur 10 typique qu’une personne donnerait à J+4 pour ce type de moment.'),
   survey_comment: z.string().describe('Commentaire typique à J+4, 5 mots maximum, banal (ex : « Bien, rien à signaler. »).'),
   survey_lost: z.string().describe('Ce que l’enquête à J+4 aurait perdu : une phrase de 20 mots maximum, vouvoiement, qui cite 2 éléments concrets du récit. Ex : « La pression des frais déjà engagés et l’enjeu de votre rémunération auraient disparu. »'),
-  founder_message: z.string().describe('Message de Florio, fondateur de LEMO, 45 mots maximum, vouvoiement, chaleureux et sobre. Commence par « Bonjour <prénom>, c’est Florio, fondateur de LEMO. », remercie pour son test et évoque son moment de façon légère et générale, SANS aucun détail personnel ou sensible (argent, santé, famille, conflit), finit par « Si cela éveille votre intérêt, seriez-vous disponible pour en discuter ? »'),
+  founder_message: z.string().describe('Message de Florio, fondateur de LEMO, 45 mots maximum, vouvoiement, chaleureux et sobre. Commence par « Bonjour <prénom>, c’est Florio, fondateur de LEMO. », remercie pour son test et évoque son moment de façon légère et générale, SANS aucun détail personnel ou sensible (argent, santé, famille, conflit), finit exactement par « Seriez-vous disponible pour en discuter ? 🙂 » (seul emoji autorisé)'),
 });
 
 export async function experienceReport({ experience, followup, answer, firstName, thin = false, sector = null, relance = null, fixedExample = null, objective = null }) {
@@ -447,7 +447,7 @@ export async function experienceReport({ experience, followup, answer, firstName
       business_context: null,
       account_link: relance?.pain ? `Ce que vous venez de vivre, ${relance.audience} le vivent aussi, sans que personne ne le sache. Avec LEMO, ce moment vous arrive à chaud.` : null,
       survey_lost: 'La tension du début et le déclic qui a tout changé auraient disparu.',
-      founder_message: `Bonjour ${firstName || ''}, c’est Florio, fondateur de LEMO. Merci pour votre moment, votre déclic m’a parlé. Si cela éveille votre intérêt, seriez-vous disponible pour en discuter ?`.replace('Bonjour ,', 'Bonjour,'),
+      founder_message: `Bonjour ${firstName || ''}, c’est Florio, fondateur de LEMO. Merci pour votre moment, votre déclic m’a parlé. Seriez-vous disponible pour en discuter ? 🙂`.replace('Bonjour ,', 'Bonjour,'),
     };
   }
   return structured(
