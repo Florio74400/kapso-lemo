@@ -21,6 +21,10 @@
     return "Hey LEMO, c'est " + prenom + ' !' + (CFG.code ? ' (invitation ' + CFG.code + ')' : '');
   };
   var waLink = function (prenom) { return CFG.waNumber ? 'https://wa.me/' + CFG.waNumber + '?text=' + encodeURIComponent(WA_TEXT(prenom)) : CFG.wa; };
+  // iPhone : depuis un navigateur intégré (WhatsApp, Instagram, LinkedIn…), wa.me affiche « Open app » qui ouvre
+  // WhatsApp sans la conversation. Le lien direct de l'appli ouvre la conversation avec le message prêt.
+  var IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  var appLink = function (prenom) { return IOS && CFG.waNumber ? 'whatsapp://send?phone=' + CFG.waNumber + '&text=' + encodeURIComponent(WA_TEXT(prenom)) : waLink(prenom); };
 
   /* ---------- Orbe : sphère de points -> onde vocale ---------- */
   function Orb(canvas, count) {
@@ -179,12 +183,18 @@
       try { navigator.sendBeacon && navigator.sendBeacon('/i/evt?k=continue&r=' + encodeURIComponent(String(CFG.relance.code).split(' ')[0]) + inv); } catch (_) {}
     }
     orb.gather();
-    fallback.href = waLink(prenom);
+    fallback.href = appLink(prenom);
     fallback.classList.remove('is-visible');
     show(from || s2, s3, function () { orb.toWave(); });
     timers.forEach(clearTimeout);
     timers = [
-      setTimeout(function () { if (!DEMO) window.location.replace(waLink(prenom)); }, REDIRECT_DELAY),
+      setTimeout(function () {
+        if (DEMO) return;
+        if (!IOS) { window.location.replace(waLink(prenom)); return; }
+        window.location.href = appLink(prenom);
+        // WhatsApp pas installé (ou lien direct refusé) : la page est toujours là, on passe par wa.me.
+        setTimeout(function () { if (document.visibilityState === 'visible') window.location.href = waLink(prenom); }, 1600);
+      }, REDIRECT_DELAY),
       // si WhatsApp ne s'ouvre pas (iOS, navigateur intégré), un bouton discret prend le relais
       setTimeout(function () { fallback.classList.add('is-visible'); }, REDIRECT_DELAY + 1800),
     ];
