@@ -235,7 +235,7 @@ export function synthesisMessage(r) {
   if (r.compact) {
     // Démo générique : court et percutant.
     return [
-      ['_Extrait de ce que reçoit le restaurateur :_', '*Vu par LEMO, à chaud*', ...lines.map((l) => `*${l.label} :* ${l.text}`), r.quote ? `_« ${r.quote} »_` : null].filter(Boolean).join('\n'),
+      ['_Voici un petit extrait de ce que pourrait recevoir le restaurateur :_', '*Vu par LEMO, à chaud*', ...lines.map((l) => `*${l.label} :* ${l.text}`), r.quote ? `_« ${r.quote} »_` : null].filter(Boolean).join('\n'),
       `*Réponse probable à une enquête à J+4 :* *${r.survey_score}/10*, « ${comment} »`,
       "*La différence :* à chaud, vous avez donné le détail qui fait basculer une expérience. À J+4, il ne reste qu'une note, sans explication, trop tard pour agir.",
     ].join('\n\n');
