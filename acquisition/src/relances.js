@@ -239,7 +239,7 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
   await query('delete from opt_outs where phone_hash=$1', [hash]);
   const m = await one('select * from members where phone_hash=$1', [hash]);
   await logEvent(m.id, 'R', 'relance_start');
-  await query(`insert into relance_events (relance_id, kind) values ($1,'start')`, [r.id]).catch(() => {});
+  await query(`insert into relance_events (relance_id, kind, source) values ($1,'start',$2)`, [r.id, inviter ? String(inviterCode).toUpperCase() : null]).catch(() => {});
   if (!r.generic) notifyDemoStarted({ firstName: m.first_name || r.first_name, org: r.org }).catch((e) => console.error('[alerte]', e.message));
   if (scenario) {
     await runScenario(msg.phone, m, r, 0);
@@ -638,13 +638,17 @@ export async function genericChoice(msg, member, choice) {
 }
 
 // Mesure d'un lien de démo sur une période : visites (robots d'aperçu exclus), bouton touché, arrivée sur WhatsApp, démos terminées.
-export async function linkStats(code, days = 7) {
+// sources : codes d'invitation à compter ('' = lien principal, sans invitant). Sans sources : tout le lien.
+export async function linkStats(code, days = 7, sources = null) {
+  const src = sources ? sources.map((x) => String(x || '').toUpperCase()) : null;
   return one(`select
       count(*) filter (where e.kind='view')::int as views,
       count(*) filter (where e.kind='view' and e.device='mobile')::int as mobile,
       count(*) filter (where e.kind='continue')::int as continues,
       count(*) filter (where e.kind='start')::int as starts,
-      (select count(*)::int from members m where m.relance_id=r.id and m.state='experienced' and m.updated_at > now() - make_interval(days => $2)) as done
+      (select count(*)::int from members m left join members i on i.id=m.invited_by where m.relance_id=r.id and m.state='experienced' and m.updated_at > now() - make_interval(days => $2)
+        and ($3::text[] is null or coalesce(i.invite_code, '') = any($3::text[]))) as done
     from relances r left join relance_events e on e.relance_id=r.id and e.created_at > now() - make_interval(days => $2)
-    where r.code=$1 group by r.id`, [code, days]);
+      and ($3::text[] is null or coalesce(e.source, '') = any($3::text[]))
+    where r.code=$1 group by r.id`, [code, days, src]);
 }

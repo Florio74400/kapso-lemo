@@ -155,15 +155,20 @@ export function createApp() {
     req.isRoot = true;
     return serveRelance(req, res);
   });
+  // Lien court d'un membre de l'équipe (demo.lemohq.com/1 = Mehdi) : la démo générique, à son nom, suivie à part.
+  app.get('/:slot', async (req, res, next) => {
+    if (!/^\d{1,2}$/.test(req.params.slot)) return next();
+    const u = await one('select m.invite_code from unlimited_inviters u join members m on m.phone=u.phone where u.short_link=$1 and m.invite_code is not null', [req.params.slot]);
+    if (!u) return next();
+    req.params = { code: MAIN_INVITE_CODE, inviter: u.invite_code };
+    req.ogPath = `/${req.originalUrl.split('?')[0].replace(/^\//, '')}`;
+    return serveRelance(req, res);
+  });
   app.get(['/r/:code', '/r/:code/:inviter'], (req, res) => serveRelance(req, res));
   async function serveRelance(req, res) {
     const r = await one('select id, code, first_name, org, draft, generic, mode, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
     if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
     if (r.draft) return res.status(404).send('Cette démo est en cours de préparation.');
-    if (!isPreviewBot(req) && req.query.demo !== '1') {
-      await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);
-      await query(`insert into relance_events (relance_id, kind, device) values ($1,'view',$2)`, [r.id, deviceOf(req)]).catch(() => {});
-    }
     // Démo générique : « Florio vous invite à tester LEMO », ou le prénom de la personne dont c'est le lien (/r/LEMO/CODE).
     let inviterCode = null;
     if (r.generic || r.mode === 'guided') {
@@ -179,15 +184,20 @@ export function createApp() {
       r.preview_desc = 'Une invitation privée. Vivez la data émotionnelle en temps réel, en un message WhatsApp.';
       r.ask_name = true;
     }
+    if (!isPreviewBot(req) && req.query.demo !== '1') {
+      await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);
+      await query(`insert into relance_events (relance_id, kind, device, source) values ($1,'view',$2,$3)`, [r.id, deviceOf(req), inviterCode]).catch(() => {});
+    }
     const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(relanceText(r, inviterCode))}`;
-    res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: { ...r, wa_text: r.wa_message, inviter_code: inviterCode, inviter_path: req.params.inviter || null, og_url: req.isRoot ? `${config.publicUrl}/` : null } }));
+    res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: { ...r, wa_text: r.wa_message, inviter_code: inviterCode, inviter_path: req.params.inviter || null, og_url: req.isRoot ? `${config.publicUrl}/` : req.ogPath ? `${config.publicUrl}${req.ogPath}` : null } }));
   }
 
   // Suivi de l'entonnoir : clic sur « Continuer » (le prénom n'est pas enregistré ici).
   app.post('/i/evt', async (req, res) => {
     const code = String(req.query.c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || null;
     const rcode = String(req.query.r || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
-    if (req.query.k === 'continue' && rcode) await query(`insert into relance_events (relance_id, kind, device) select id, 'continue', $2 from relances where code=$1`, [rcode, deviceOf(req)]).catch(() => {});
+    const isrc = String(req.query.i || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || null;
+    if (req.query.k === 'continue' && rcode) await query(`insert into relance_events (relance_id, kind, device, source) select id, 'continue', $2, $3 from relances where code=$1`, [rcode, deviceOf(req), isrc]).catch(() => {});
     // Démo générique : qui invite qui (le message WhatsApp ne porte plus de code)
     const icode = String(req.query.i || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
     const iname = normName(req.query.n);
@@ -405,7 +415,14 @@ export function createApp() {
     const filter = MEMBER_FILTERS[req.query.f] ? req.query.f : 'all';
     const counts = await one(`select ${Object.entries(MEMBER_FILTERS).map(([k, w]) => `count(*) filter (where ${w})::int as ${k}`).join(', ')} from members m`);
     const members = await loadMembers(MEMBER_FILTERS[filter]);
-    res.send(prospectionView({ company: req.company, members, counts, filter, inviteUrl: await mainInviteUrl(req), todo: counts.todo, stats: await linkStats(MAIN_INVITE_CODE, 7) }));
+    // Un bloc par lien : le lien principal (Florio, avec son lien personnel) et les liens courts de l'équipe (demo.lemohq.com/1…).
+    const owner = (req.company.owner_phones || [])[0];
+    const me = owner ? await one('select invite_code from members where phone=$1', [owner]) : null;
+    const sources = [{ label: config.founderName, url: await mainInviteUrl(req), stats: await linkStats(MAIN_INVITE_CODE, 7, ['', me?.invite_code].filter((x) => x !== undefined && x !== null)) }];
+    for (const u of await query(`select u.name, u.short_link, m.invite_code from unlimited_inviters u join members m on m.phone=u.phone where u.short_link is not null and m.invite_code is not null order by u.short_link`)) {
+      sources.push({ label: u.name, url: `${config.publicUrl}/${u.short_link}`, stats: await linkStats(MAIN_INVITE_CODE, 7, [u.invite_code]) });
+    }
+    res.send(prospectionView({ company: req.company, members, counts, filter, sources, todo: counts.todo }));
   });
   // Ajouter des invitations à une personne (+1, +5). On reste en nombre limité : 100 au plus.
   app.post('/early-adopters/:id/invites', auth, async (req, res) => {

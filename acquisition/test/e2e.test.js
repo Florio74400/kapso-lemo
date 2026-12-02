@@ -480,7 +480,7 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   assert.match((await fetch(`${base}/early-adopters`, { redirect: 'manual', headers: { cookie } })).headers.get('location'), /^\/prospection/);
   assert.match(crm, /<h1>Prospection<\/h1>/);
   assert.doesNotMatch(crm, /Du lien aux retours/);
-  assert.match(crm, /Copier le lien d’invitation/);
+  assert.match(crm, /Lien utilisé par Florio/);
   assert.doesNotMatch(crm, /Collectes/);
   assert.match(crm, /href="\/settings">.*Réglages<\/a>/s);
   assert.match(crm, /href="\/logout"/);
@@ -989,6 +989,16 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.ok(zo.some((b) => b.startsWith('_Voici un petit extrait de ce que pourrait recevoir le restaurateur')), 'synthèse directe');
   assert.doesNotMatch(zo.join('\n'), /dernière question|situation type/);
   assert.equal((await one('select state from members where phone_hash=$1', [phoneHash(Z)])).state, 'experienced');
+  // Lien court d'un membre de l'équipe (/7) : même démo, à son nom, compté à part
+  await query(`update unlimited_inviters set short_link='7' where phone='33600888000'`);
+  const shortPage = await fetch(`${base}/7`, { headers: UA }).then((x) => x.text());
+  assert.match(shortPage, /og:title" content="Riad vous invite à tester LEMO sur WhatsApp\."/);
+  assert.match(shortPage, /og:url" content="[^"]*\/7"/);
+  assert.ok((await one(`select count(*)::int as n from relance_events where source='TEAMRD' and kind='view'`)).n >= 1);
+  const ckS = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  const prosS = await fetch(`${base}/prospection`, { headers: { cookie: ckS } }).then((x) => x.text());
+  assert.match(prosS, /Lien utilisé par Florio[\s\S]*Lien utilisé par Riad Test[\s\S]*\/7<\/code>/);
+  assert.equal((await fetch(`${base}/8`, { redirect: 'manual' })).status, 404, 'lien court inconnu');
   // Vue « Illimités » du CRM : liste, ajout (numéro saisi au format français), retrait
   const ckU = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   assert.match(await fetch(`${base}/illimites`, { headers: { cookie: ckU } }).then((x) => x.text()), /Riad Test[\s\S]*démo faite, 6 personnes invitées/);

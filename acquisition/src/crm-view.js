@@ -908,14 +908,15 @@ const LIST_SCRIPT = `(function(){
   document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Lien copié'},function(){prompt('Lien',u)})})});
 })();`;
 
-export function prospectionView({ company, members, counts, filter, inviteUrl, todo = 0, stats = null }) {
+export function prospectionView({ company, members, counts, filter, sources = [], todo = 0 }) {
   const f = (k, html) => `<a class="${filter === k ? 'on' : ''}" href="/prospection?f=${k}">${html}</a>`;
   const body = `${CARD_CSS}${LIST_CSS}
   <div class="head"><div><h1>Prospection</h1><p class="sub">Les personnes arrivées par votre lien d’invitation, de la plus récente à la plus ancienne.</p></div></div>
   <div class="intro"><div><b>Des inconnus.</b> Vous n’avez jamais eu de contact avec ces personnes. Un mentor ou un contact transfère votre lien d’invitation à qui il veut : vous découvrez leur prénom et ce qu’elles racontent quand elles écrivent à LEMO.</div></div>
-  <div class="linkbox"><code>${esc(inviteUrl)}</code><button class="wa small" type="button" data-copy="${esc(inviteUrl)}">${icon('link', 16)} Copier le lien d’invitation</button></div>
-  ${stats ? `<div class="kpis"><div><b>${stats.views}</b><span>visites de la page</span><em>dont ${stats.mobile} sur téléphone</em></div><div><b>${stats.continues}</b><span>ont saisi leur prénom</span></div><div><b>${stats.starts}</b><span>arrivés sur WhatsApp</span></div><div><b>${stats.done}</b><span>démos terminées</span></div></div>
-  <p class="note" style="margin-top:6px">7 derniers jours. Les robots d’aperçu (LinkedIn, WhatsApp) sont exclus ; certains outils de sécurité d’entreprise peuvent être comptés comme des visites.</p>` : ''}
+  ${sources.map(({ label, url, stats }) => `<div style="margin-top:18px"><div class="lbl" style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)">Lien utilisé par ${esc(label)}</div>
+  <div class="linkbox" style="margin-top:6px"><code>${esc(url)}</code><button class="wa small" type="button" data-copy="${esc(url)}">${icon('link', 16)} Copier</button></div>
+  ${stats ? `<div class="kpis"><div><b>${stats.views}</b><span>visites de la page</span><em>dont ${stats.mobile} sur téléphone</em></div><div><b>${stats.continues}</b><span>ont saisi leur prénom</span></div><div><b>${stats.starts}</b><span>arrivés sur WhatsApp</span></div><div><b>${stats.done}</b><span>démos terminées</span></div></div>` : ''}</div>`).join('')}
+  <p class="note" style="margin-top:6px">7 derniers jours. Les robots d’aperçu (LinkedIn, WhatsApp) sont exclus ; certains outils de sécurité d’entreprise peuvent être comptés comme des visites.</p>
   <nav class="flt">${f('all', `<span class="all">Tous · ${counts.all || 0}</span>`)}${f('todo', pill('todo', counts.todo || 0))}${f('wip', pill('wip', counts.wip || 0))}${f('done', pill('done', counts.done || 0))}</nav>
   <div class="pl">
     <section class="rows">${members.length ? members.map(prospectRow).join('') : '<div class="empty" style="padding:20px">Personne ici pour l’instant.</div>'}</section>
