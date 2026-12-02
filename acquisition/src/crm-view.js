@@ -163,7 +163,21 @@ export function ago(date, now = Date.now()) {
 const initials = (n) => String(n || '?').trim().replace(/^(l['’]\s?|les?\s+|la\s+)/i, '').slice(0, 2).toUpperCase();
 const phoneFmt = (p) => (p ? `+${p}`.replace(/^\+33(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/, '+33 $1 $2 $3 $4 $5') : '');
 
+// Démo pas terminée : où la personne s'est arrêtée (pour la fiche et le message de relance).
+const STOPPED = {
+  awaiting_experience: 'S’est arrêté(e) après l’accueil, sans répondre à la première question',
+  awaiting_blindspot: 'S’est arrêté(e) à la dernière question, juste avant l’analyse',
+};
+export const stoppedAt = (m) => (!m.report && !m.opted_out_at ? STOPPED[m.state] || null : null);
+
 export function defaultMessage(m) {
+  const first = String(m.first_name || '').trim().split(/\s+/)[0];
+  const hello = `Bonjour${first ? ` ${first.charAt(0).toUpperCase()}${first.slice(1).toLowerCase()}` : ''}, c’est Florio, fondateur de LEMO.`;
+  if (stoppedAt(m)) {
+    return m.state === 'awaiting_blindspot'
+      ? `${hello} Vous étiez à une question de la fin de la démo ! Un souci technique, ou vous avez été coupé ? Il suffit de répondre à LEMO sur WhatsApp pour découvrir l’analyse de votre repas. 🙂`
+      : `${hello} J’ai vu que vous aviez lancé la démo sans aller plus loin : un souci technique, ou pas eu le temps ? Si cela éveille votre curiosité, il suffit de répondre à LEMO sur WhatsApp pour reprendre, ça prend une minute. 🙂`;
+  }
   // Fin du message unifiée, y compris pour les fiches déjà analysées avec l'ancienne formule.
   const msg = m.report?.founder_message || `Bonjour ${m.first_name || ''}, c’est Florio, fondateur de LEMO. Merci d’avoir testé LEMO ! Seriez-vous disponible pour en discuter ? 🙂`.replace('Bonjour ,', 'Bonjour,');
   return msg.replace(/\s*(?:Si cela éveille votre intérêt, s|S)eriez-vous disponible pour en discuter\s*\?\s*(?:🙂)?\s*$/, ' Seriez-vous disponible pour en discuter ? 🙂');
@@ -855,12 +869,14 @@ function prospectRow(m) {
   const source = m.inviter ? `invité par ${esc(m.inviter)}` : 'lien d’invitation';
   const camp = (m.campaigns || [])[0];
   const done = camp ? camp.responses.filter((x) => x.state === 'done') : [];
-  const snippet = m.opted_out_at ? 'A écrit STOP' : m.wants_contact_at && !m.contacted_at ? 'Demande à être recontacté' : m.experience || 'Démo en cours, pas encore de récit';
+  const snippet = m.opted_out_at ? 'A écrit STOP' : m.wants_contact_at && !m.contacted_at ? 'Demande à être recontacté' : stoppedAt(m) && !m.experience ? stoppedAt(m) : m.experience || 'Démo en cours, pas encore de récit';
   const detail = `<div class="hd"><b>${esc(m.first_name || 'Sans prénom')}</b>${pill(k)}</div>
     <div class="src" style="color:var(--mute);font-size:12.5px;margin-top:4px">${esc(ago(m.updated_at))} · ${source}${m.phone ? ` · ${esc(phoneFmt(m.phone))}` : ''}</div>
     ${m.opted_out_at ? '<p style="margin-top:14px">A écrit STOP : réponses supprimées, ne plus contacter.</p>' : ''}
     ${m.wants_contact_at && !m.opted_out_at ? `<p style="margin-top:14px;background:#FDEBD8;color:#A4480B;border-radius:10px;padding:8px 12px;font-weight:600">Demande à être recontacté (${esc(ago(m.wants_contact_at))})</p>` : ''}
+    ${stoppedAt(m) ? `<p style="margin-top:14px;background:#FFF3C4;color:#7A5D00;border-radius:10px;padding:8px 12px;font-weight:600">Démo pas terminée · ${esc(stoppedAt(m))} (${esc(ago(m.updated_at))})</p>` : ''}
     ${m.experience ? `<div class="lbl">Son moment</div><p>${esc(m.experience)}</p>` : ''}
+    ${stoppedAt(m) && m.followup ? `<div class="lbl">Dernière question reçue</div><p>${esc(m.followup)}</p>` : ''}
     ${m.blindspot ? `<div class="lbl">${esc(m.followup || 'Relance')}</div><p>${esc(m.blindspot)}</p>` : ''}
     ${lines.length ? `<div class="lemo"><div class="lbl" style="margin-top:0">Vu par LEMO</div>${lines.map((l) => `<div><strong>${esc(l.label)} :</strong> ${esc(l.text)}</div>`).join('')}</div>` : ''}
     ${camp ? `<div class="lbl">Sa campagne · ${esc(camp.title)} · ${done.length} retour${done.length > 1 ? 's' : ''}</div><p>« ${esc(camp.question)} »</p>${done.map((x, i) => `<p style="margin-top:6px;font-size:13.5px"><strong>Retour ${i + 1} :</strong> ${lemoLines(x.analysis).map((l) => `${esc(l.label)} : ${esc(l.text)}`).join(' · ')}</p>`).join('')}` : ''}
