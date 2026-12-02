@@ -13,6 +13,7 @@ const APP_ICONS = `<link rel="apple-touch-icon" sizes="180x180" href="/public/ap
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const ICON = {
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
@@ -40,6 +41,7 @@ button,textarea{font:inherit;color:inherit}
 .shell{display:flex;min-height:100vh;min-height:100dvh}
 .side{width:248px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 12px;position:sticky;top:0;height:100vh;height:100dvh}
 .brand{display:flex;align-items:center;justify-content:space-between;padding:4px 12px 18px}
+.reload{background:none;border:0;padding:6px;cursor:pointer;color:var(--ink);border-radius:8px;display:inline-flex}.reload:hover{background:#F2F2F4}.reload.spin svg{animation:spin .7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .brand strong{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
 .nav a{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;color:#333;font-size:15px}
 .nav a:hover{background:var(--hover)}
@@ -246,7 +248,7 @@ function personHtml(m) {
 // Habillage commun : barre latérale (menu sur mobile), compte en bas, contenu à droite.
 export function shell({ company, active, todo = 0, title, body, script = '' }) {
   const nav = `
-  <div class="brand"><strong>Démo LEMO</strong></div>
+  <div class="brand"><strong>Démo LEMO</strong><button type="button" class="reload" data-reload aria-label="Actualiser" title="Actualiser">${icon('refresh', 18)}</button></div>
   <nav class="nav">
     <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection <span class="count">${todo}</span></a>
     <a class="${active === 'relances' ? 'on' : ''}" href="/relances">${icon('target')} Relances</a>
@@ -266,7 +268,7 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   <aside class="side" id="side">${nav}</aside>
   <div class="scrim" id="scrim"></div>
   <div style="flex:1;min-width:0">
-    <header class="top"><button type="button" id="open" aria-label="Menu">${icon('menu', 22)}</button><strong>Démo LEMO</strong><span style="width:34px"></span></header>
+    <header class="top"><button type="button" id="open" aria-label="Menu">${icon('menu', 22)}</button><strong>Démo LEMO</strong><button type="button" class="reload" data-reload aria-label="Actualiser" title="Actualiser">${icon('refresh', 22)}</button></header>
     <main class="main">${body}</main>
   </div>
 </div>
@@ -275,6 +277,7 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   var side=document.getElementById('side'),scrim=document.getElementById('scrim');
   function menu(on){side.classList.toggle('show',on);scrim.classList.toggle('show',on)}
   document.getElementById('open').addEventListener('click',function(){menu(true)});
+  document.querySelectorAll('[data-reload]').forEach(function(b){b.addEventListener('click',function(){b.classList.add('spin');location.reload()})});
   scrim.addEventListener('click',function(){menu(false)});
 })();
 ${script}
