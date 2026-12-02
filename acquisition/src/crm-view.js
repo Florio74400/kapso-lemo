@@ -170,16 +170,21 @@ const STOPPED = {
 };
 export const stoppedAt = (m) => (!m.report && !m.opted_out_at ? STOPPED[m.state] || null : null);
 
+// Message de Florio : ouverture et demande de rendez-vous fixes, une phrase de remerciement propre à la personne.
+const ASK_15 = 'Auriez-vous, vous ou vos équipes, une quinzaine de minutes pour que je vous montre comment vous pourriez utiliser LEMO dans votre activité ?\n\nMerci et bonne journée,\nFlorio 🙂';
+// Phrase de remerciement : écrite par l'IA (founder_message), ou extraite d'un ancien message complet.
+export function thanksLine(founderMessage) {
+  let t = String(founderMessage || '').trim();
+  t = t.replace(/^Bonjour[^.]*?fondateur de LEMO[^.]*\.\s*/i, '');
+  t = t.replace(/\s*(?:Si cela éveille votre intérêt, s|S)eriez-vous disponible pour en discuter\s*\?\s*(?:🙂)?\s*$/i, '').trim();
+  return t || 'Merci d’avoir pris le temps de tester la démo.';
+}
 export function defaultMessage(m) {
   const first = String(m.first_name || '').trim().split(/\s+/)[0];
-  const hello = `Bonjour${first ? ` ${first.charAt(0).toUpperCase()}${first.slice(1).toLowerCase()}` : ''}, c’est Florio, fondateur de LEMO.`;
-  if (stoppedAt(m)) {
-    const name = first ? ` ${first.charAt(0).toUpperCase()}${first.slice(1).toLowerCase()}` : '';
-    return `Bonjour${name}, je suis Florio, fondateur de LEMO, l’outil d’analyse émotionnelle. J’ai vu que vous aviez commencé la démo sur WhatsApp.\n\nAuriez-vous, vous ou vos équipes, une quinzaine de minutes pour que je vous montre comment vous pourriez utiliser LEMO dans votre activité ?\n\nMerci et bonne journée,\nFlorio 🙂`;
-  }
-  // Fin du message unifiée, y compris pour les fiches déjà analysées avec l'ancienne formule.
-  const msg = m.report?.founder_message || `Bonjour ${m.first_name || ''}, c’est Florio, fondateur de LEMO. Merci d’avoir testé LEMO ! Seriez-vous disponible pour en discuter ? 🙂`.replace('Bonjour ,', 'Bonjour,');
-  return msg.replace(/\s*(?:Si cela éveille votre intérêt, s|S)eriez-vous disponible pour en discuter\s*\?\s*(?:🙂)?\s*$/, ' Seriez-vous disponible pour en discuter ? 🙂');
+  const name = first ? ` ${first.charAt(0).toUpperCase()}${first.slice(1).toLowerCase()}` : '';
+  const hello = `Bonjour${name}, je suis Florio, fondateur de LEMO, l’outil d’analyse émotionnelle.`;
+  if (stoppedAt(m)) return `${hello} J’ai vu que vous aviez commencé la démo sur WhatsApp.\n\n${ASK_15}`;
+  return `${hello} ${thanksLine(m.report?.founder_message)}\n\n${ASK_15}`;
 }
 
 // Invitations d'une personne : combien d'invités sont arrivés, combien il en reste, et de quoi en ajouter.

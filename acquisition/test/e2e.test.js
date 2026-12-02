@@ -484,7 +484,7 @@ test('invitation : page minimale, relance, synthèse en deux parties, 5 invitati
   assert.doesNotMatch(crm, /Collectes/);
   assert.match(crm, /href="\/settings">.*Réglages<\/a>/s);
   assert.match(crm, /href="\/logout"/);
-  assert.match(crm, /wa\.me\/33688881111\?text=Bonjour%20Florio%2C%20c%E2%80%99est%20Florio/, 'Florio est à recontacter, avec son message prêt');
+  assert.match(crm, /wa\.me\/33688881111\?text=Bonjour%20Florio%2C%20je%20suis%20Florio%2C%20fondateur%20de%20LEMO%2C%20l%E2%80%99outil%20d%E2%80%99analyse%20%C3%A9motionnelle\.%20Merci%20d%E2%80%99avoir%20pris%20le%20temps[^"]*quinzaine%20de%20minutes/, 'Florio est à recontacter, avec son message prêt');
   assert.match(crm, /<div class="lbl">Son moment<\/div>/);
   // Invitations : on peut toujours en ajouter (route conservée)
   const florioId = (await one('select id from members where phone_hash=$1', [phoneHash(P)])).id;
