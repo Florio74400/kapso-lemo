@@ -10,9 +10,9 @@ import { buildReport } from './report.js';
 import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
-import { prospectionView, unlimitedView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
+import { prospectionView, unlimitedView, guidedFormView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
 const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/LEMO
-import { normName, listUnlimited, addUnlimited, removeUnlimited, saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
+import { normName, saveGuided, listUnlimited, addUnlimited, removeUnlimited, saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
 import { costReport } from './costs.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
@@ -157,7 +157,7 @@ export function createApp() {
   });
   app.get(['/r/:code', '/r/:code/:inviter'], (req, res) => serveRelance(req, res));
   async function serveRelance(req, res) {
-    const r = await one('select id, code, first_name, org, draft, generic, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
+    const r = await one('select id, code, first_name, org, draft, generic, mode, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
     if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
     if (r.draft) return res.status(404).send('Cette démo est en cours de préparation.');
     if (!isPreviewBot(req) && req.query.demo !== '1') {
@@ -166,13 +166,18 @@ export function createApp() {
     }
     // Démo générique : « Florio vous invite à tester LEMO », ou le prénom de la personne dont c'est le lien (/r/LEMO/CODE).
     let inviterCode = null;
-    if (r.generic) {
+    if (r.generic || r.mode === 'guided') {
       const who = req.params.inviter ? await one('select invite_code, first_name from members where invite_code=$1', [String(req.params.inviter).toUpperCase()]) : null;
       inviterCode = who?.invite_code || null;
       const name = who ? String(who.first_name || '').trim().split(/\s+/)[0] : config.founderName;
       // Titre court, sans « analyse » : un aperçu tronqué (notification) ne doit jamais couper sur « anal… ».
-      r.landing_title = name ? `${name} vous invite à tester LEMO\nsur WhatsApp.` : 'Vous avez reçu une invitation à tester LEMO\nsur WhatsApp.';
+      if (r.generic) r.landing_title = name ? `${name} vous invite à tester LEMO\nsur WhatsApp.` : 'Vous avez reçu une invitation à tester LEMO\nsur WhatsApp.';
+      else {
+        r.landing_title = who && name ? `${name} vous invite à tester\nla démo LEMO pour ${r.org}.` : `${config.founderName} vous a préparé\nune démo LEMO pour ${r.org}.`;
+        r.wa_message ||= `Bonjour LEMO, c'est {prenom}. Je souhaite tester la démo LEMO pour ${r.org}.`;
+      }
       r.preview_desc = 'Une invitation privée. Vivez la data émotionnelle en temps réel, en un message WhatsApp.';
+      r.ask_name = true;
     }
     const wa = `https://wa.me/${config.whatsappDisplayNumber}?text=${encodeURIComponent(relanceText(r, inviterCode))}`;
     res.send(invitePage({ wa, waNumber: config.whatsappDisplayNumber, base: config.publicUrl, inviter: config.founderName, relance: { ...r, wa_text: r.wa_message, inviter_code: inviterCode, inviter_path: req.params.inviter || null, og_url: req.isRoot ? `${config.publicUrl}/` : null } }));
@@ -186,8 +191,8 @@ export function createApp() {
     // Démo générique : qui invite qui (le message WhatsApp ne porte plus de code)
     const icode = String(req.query.i || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
     const iname = normName(req.query.n);
-    if (req.query.k === 'continue' && rcode && icode && iname) {
-      await query(`insert into pending_invites (relance_id, inviter_code, name_norm) select id, $2, $3 from relances where code=$1 and generic`, [rcode, icode, iname]).catch(() => {});
+    if (req.query.k === 'continue' && rcode && iname) {
+      await query(`insert into pending_invites (relance_id, inviter_code, name_norm) select id, $2, $3 from relances where code=$1 and (generic or mode='guided')`, [rcode, icode || null, iname]).catch(() => {});
     }
     else if (req.query.k === 'continue') await query(`insert into invite_events (kind, code) values ('continue',$1)`, [code]).catch(() => {});
     res.sendStatus(204);
@@ -418,11 +423,24 @@ export function createApp() {
   app.get('/relances', auth, async (req, res) => {
     res.send(relancesView({ company: req.company, relances: await listRelances(), todo: await todoCount(), base: config.publicUrl, invite: relanceInvite }));
   });
-  app.get('/relances/new', auth, async (req, res) => res.send(relanceFormView({ company: req.company, todo: await todoCount() })));
+  // Relance guidée : contexte, parcours préparé par l'IA, modifiable.
+  app.get('/relances/new', auth, async (req, res) => res.send(guidedFormView({ company: req.company, todo: await todoCount(), base: config.publicUrl })));
   app.get('/relances/:id', auth, async (req, res) => {
     const r = await one('select * from relances where id::text=$1', [req.params.id]);
     if (!r) return res.redirect('/relances');
+    if (r.mode === 'guided') return res.send(guidedFormView({ company: req.company, r, todo: await todoCount(), base: config.publicUrl }));
     res.send(relanceFormView({ company: req.company, r, todo: await todoCount() }));
+  });
+  app.post(['/relances/guided', '/relances/:id/guided'], auth, async (req, res) => {
+    const fill = req.body.action === 'fill';
+    try {
+      const { relance, note } = await saveGuided(req.body, req.params.id || null, { fill });
+      if (fill || note) return res.send(guidedFormView({ company: req.company, r: relance, note, todo: await todoCount(), base: config.publicUrl }));
+      res.redirect(303, '/relances');
+    } catch (err) {
+      console.error('[relance guidée]', err.message);
+      res.status(400).send(guidedFormView({ company: req.company, r: { ...req.body, id: req.params.id }, error: /Indiquez/.test(err.message) ? err.message : 'L’IA n’a pas pu préparer le parcours. Réessayez dans un instant.', todo: await todoCount(), base: config.publicUrl }));
+    }
   });
   // Atelier : la démo construite en conversation avec l'IA
   app.post('/relances/atelier', auth, async (req, res) => {

@@ -123,12 +123,13 @@ export async function receiveExperience(msg, member) {
     await reply(msg.phone, "Je n'ai pas pu lire ce message. Racontez-moi ce moment par écrit ou en vocal.");
     return 'onboarding_unreadable';
   }
-  const relance = member.relance_id ? await one('select org, pain, generic, moment_question from relances where id=$1', [member.relance_id]) : null;
-  if (relance?.generic && (await offDemo(msg, text, relance.moment_question))) return 'onboarding_off_demo';
+  const relance = member.relance_id ? await one('select * from relances where id=$1', [member.relance_id]) : null;
+  const guide = guideOf(relance);
+  if (guide && (await offDemo(msg, text, relance.moment_question))) return 'onboarding_off_demo';
   react(msg, '👍'); // premier récit : un pouce
-  if (relance?.generic) {
+  if (guide) {
     // Démo générique : pas de relance si le récit couvre déjà l'objectif du patron ; sinon, une dernière question annoncée.
-    const probe = await genericProbe({ experience: text, objective: GENERIC_OBJECTIVE }).catch(() => ({ covers_objective: false, bridge: '' }));
+    const probe = await genericProbe({ experience: text, objective: guide.objective }).catch(() => ({ covers_objective: false, bridge: '' }));
     if (probe.covers_objective) {
       await query(`update members set experience=$2, followup=null, state='awaiting_blindspot', updated_at=now() where id=$1`, [member.id, text]);
       await reply(msg.phone, "Merci, j'ai tout ce qu'il me faut.");
@@ -136,7 +137,7 @@ export async function receiveExperience(msg, member) {
       return completeDemo(msg, { ...member, experience: text, followup: null }, '', relance, { skipped: true });
     }
     const bridge = String(probe.bridge || '').replace(/\s*\?+\s*$/, '.').trim();
-    const followup = `${bridge ? `${bridge} ` : ''}Une dernière question : ${GENERIC_ORDER_QUESTION.charAt(0).toLowerCase()}${GENERIC_ORDER_QUESTION.slice(1)}`;
+    const followup = `${bridge ? `${bridge} ` : ''}Une dernière question : ${guide.lastQuestion.charAt(0).toLowerCase()}${guide.lastQuestion.slice(1)}`;
     await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', extra_probe=false, updated_at=now() where id=$1`, [member.id, text, followup]);
     await reply(msg.phone, `Merci ! Il me manque quelques détails pour que vous viviez pleinement la démo.\n\n${followup}\n\n${VOICE_TIP}`);
     return 'onboarding_experience';
@@ -174,6 +175,19 @@ async function offDemo(msg, text, question) {
 
 // Démo générique : si les deux réponses sont trop courtes, LEMO analyse cette situation type plutôt que de relancer encore.
 const GENERIC_EXAMPLE = "Samedi soir, table réservée à 20 h. Vingt minutes d'attente debout, sans un mot. Puis le serveur s'excuse, offre l'apéritif, et le plat est excellent. On a renoncé au dessert, on avait déjà trop attendu. Je reviendrai pour la cuisine, mais l'accueil m'a refroidi.";
+// Parcours guidé : la démo générique (restaurant) ou une relance « guidée » préparée pour un compte, même structure.
+export function guideOf(r) {
+  if (!r) return null;
+  if (r.generic) return { objective: GENERIC_OBJECTIVE, lastQuestion: GENERIC_ORDER_QUESTION, example: GENERIC_EXAMPLE, recipient: 'le restaurateur', outro: null };
+  if (r.mode !== 'guided') return null;
+  return {
+    objective: r.objective || `${r.org} veut comprendre comment son public vit l'expérience, et ce qu'il faudrait garder ou corriger.`,
+    lastQuestion: r.last_question || 'Qu’est-ce qui aurait rendu ce moment parfait pour vous ?',
+    example: r.example_story || null,
+    recipient: r.org,
+    outro: r.outro || null,
+  };
+}
 const VOICE_TIP = '_Conseil : le vocal est le plus simple et le plus rapide._';
 
 // En dessous, le récit est trop maigre pour une analyse honnête : LEMO le dit et analyse un exemple.
@@ -189,18 +203,19 @@ export async function receiveBlindspot(msg, member) {
     await reply(msg.phone, "Je n'ai pas pu lire ce message. Vous pouvez me répondre par écrit ou en vocal.");
     return 'onboarding_unreadable';
   }
-  const relance = member.relance_id ? await one('select org, audience, pain, generic from relances where id=$1', [member.relance_id]) : null;
-  if (relance?.generic && (await offDemo(msg, answer, member.followup))) return 'onboarding_off_demo';
+  const relance = member.relance_id ? await one('select * from relances where id=$1', [member.relance_id]) : null;
+  if (guideOf(relance) && (await offDemo(msg, answer, member.followup))) return 'onboarding_off_demo';
   react(msg, smileyFor(answer)); // réponse à la relance : un sourire (ou une réaction d'écoute)
   return completeDemo(msg, member, answer, relance);
 }
 
 // Synthèse et fin de démo (après la réponse à la relance, ou directement si le premier récit suffit).
 async function completeDemo(msg, member, answer, relance, { skipped = false } = {}) {
+  const guide = guideOf(relance);
   let thin = !skipped && words(member.experience) + words(answer) < THIN_WORDS;
-  const report = await experienceReport({ experience: member.experience, followup: member.followup || '', answer, firstName: member.first_name, thin, sector: member.sector, relance: relance?.generic ? null : relance, fixedExample: relance?.generic ? GENERIC_EXAMPLE : null, objective: relance?.generic ? GENERIC_OBJECTIVE : null });
-  if (thin && relance?.generic) report.example = GENERIC_EXAMPLE;
-  if (relance?.generic) report.compact = true;
+  const report = await experienceReport({ experience: member.experience, followup: member.followup || '', answer, firstName: member.first_name, thin, sector: member.sector, relance: guide ? null : relance, fixedExample: guide?.example || null, objective: guide?.objective || null });
+  if (thin && guide?.example) report.example = guide.example;
+  if (guide) { report.compact = true; report.recipient = guide.recipient; }
   report.thin = thin && Boolean(report.example);
   if (relance?.pain && report.account_link) report.account_org = relance.org;
   else report.account_link = null;
@@ -213,7 +228,7 @@ async function completeDemo(msg, member, answer, relance, { skipped = false } = 
   await query(`update members set blindspot=$2, report=$3, invite_code=$4, state='experienced', updated_at=now() where id=$1`, [member.id, answer, JSON.stringify(report), code]);
 
   if (report.thin) {
-    await reply(msg.phone, relance?.generic
+    await reply(msg.phone, guide
       ? `Merci ! Pour vous montrer ce que LEMO capte, prenons une situation type :\n\n_« ${report.example} »_`
       : `J'ai très peu d'informations sur votre moment. Pour vous montrer ce que LEMO capte, prenons un exemple :\n\n_« ${report.example} »_`);
     await pause(PAUSE_MS);
@@ -235,7 +250,7 @@ export function synthesisMessage(r) {
   if (r.compact) {
     // Démo générique : court et percutant.
     return [
-      ['_Voici un petit extrait de ce que pourrait recevoir le restaurateur :_', '*Vu par LEMO, à chaud*', ...lines.map((l) => `*${l.label} :* ${l.text}`), r.quote ? `_« ${r.quote} »_` : null].filter(Boolean).join('\n'),
+      [`_Voici un petit extrait de ce que pourrait recevoir ${r.recipient || 'le restaurateur'} :_`, '*Vu par LEMO, à chaud*', ...lines.map((l) => `*${l.label} :* ${l.text}`), r.quote ? `_« ${r.quote} »_` : null].filter(Boolean).join('\n'),
       `*Réponse probable à une enquête à J+4 :* *${r.survey_score}/10*, « ${comment} »`,
       "*La différence :* à chaud, vous avez donné le détail qui fait basculer une expérience. À J+4, il ne reste qu'une note, sans explication, trop tard pour agir.",
     ].join('\n\n');

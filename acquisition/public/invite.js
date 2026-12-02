@@ -175,7 +175,7 @@
   function go(prenom, from) {
     input.blur();
     if (CFG.relance && !DEMO) { // mesure du lien de démo : prénom saisi ou bouton touché
-      var inv = CFG.relance.nocode && CFG.relance.inviter ? '&i=' + encodeURIComponent(CFG.relance.inviter) + '&n=' + encodeURIComponent(prenom || '') : '';
+      var inv = CFG.relance.nocode ? '&n=' + encodeURIComponent(prenom || '') + (CFG.relance.inviter ? '&i=' + encodeURIComponent(CFG.relance.inviter) : '') : '';
       try { navigator.sendBeacon && navigator.sendBeacon('/i/evt?k=continue&r=' + encodeURIComponent(String(CFG.relance.code).split(' ')[0]) + inv); } catch (_) {}
     }
     orb.gather();

@@ -3,7 +3,7 @@
 -- puis voit ce que la marque aurait capté et donne son avis. Réglé dans le CRM (onglet Scénario), avec l'IA.
 alter table relances add column if not exists mode text not null default 'classic';
 alter table relances drop constraint if exists relances_mode_check;
-alter table relances add constraint relances_mode_check check (mode in ('classic','scenario'));
+alter table relances add constraint relances_mode_check check (mode in ('classic','scenario','guided'));
 alter table relances add column if not exists persona text;              -- « l'assistant de la Plenitude Arena »
 alter table relances add column if not exists scenario_brief text;       -- ce que le fondateur sait de l'expérience à simuler
 alter table relances add column if not exists scenario jsonb not null default '[]'::jsonb; -- [{when, kind:'message'|'question', text}]

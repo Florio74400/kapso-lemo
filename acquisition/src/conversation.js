@@ -135,7 +135,7 @@ function acknowledge(msg) {
   showTyping(msg.waMessageId).catch((e) => console.error('[kapso] indicateur de saisie :', e.message));
 }
 
-const isGeneric = async (m) => Boolean(m?.relance_id && (await one('select generic from relances where id=$1', [m.relance_id]))?.generic);
+const isGeneric = async (m) => Boolean(m?.relance_id && relances.isGuided(await one('select generic, mode from relances where id=$1', [m.relance_id])));
 
 async function route(msg) {
   const hash = phoneHash(msg.phone);

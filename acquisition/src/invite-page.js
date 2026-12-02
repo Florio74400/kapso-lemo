@@ -20,7 +20,7 @@ export function invitePage({ wa, waNumber = '', base, inviter, code = null, rela
   // Relance : on connaît déjà la personne, pas besoin de lui demander son prénom.
   const title = relance?.landing_title ? String(relance.landing_title).replace(/\s*\n\s*/g, ' ') : relance ? `${relance.first_name}, Florio vous a préparé une démo LEMO` : `${inviter} vous invite sur LEMO`;
   // JSON dans une balise script : on neutralise « < » pour qu'aucune valeur ne puisse fermer la balise.
-  const cfg = JSON.stringify({ wa, waNumber: String(waNumber), code: code || '', relance: relance ? { code: relance.inviter_code ? `${relance.code} ${relance.inviter_code}` : relance.code, name: relance.generic ? '' : relance.first_name, text: relance.wa_text || null, nocode: Boolean(relance.generic), inviter: relance.inviter_code || '' } : null }).replace(/</g, '\\u003c');
+  const cfg = JSON.stringify({ wa, waNumber: String(waNumber), code: code || '', relance: relance ? { code: relance.inviter_code ? `${relance.code} ${relance.inviter_code}` : relance.code, name: relance.ask_name ? '' : relance.first_name, text: relance.wa_text || null, nocode: Boolean(relance.ask_name), inviter: relance.inviter_code || '' } : null }).replace(/</g, '\\u003c');
   const desc = relance?.preview_desc || PREVIEW_DESC;
   const lines = relance?.landing_lines ? String(relance.landing_lines).split('\n').map((l) => l.trim()).filter(Boolean) : [];
   return `<!doctype html>

@@ -953,11 +953,71 @@ function relanceCard(r, base, invite) {
 </article>`;
 }
 
+// ---------- Relance guidée : formulaire ----------
+export function guidedFormView({ company, r = {}, error = '', note = '', todo, base }) {
+  const f = (name, label, help, area = true, rows = 3) => `<div class="field"><label for="g_${name}">${label}</label>
+    ${area ? `<textarea id="g_${name}" name="${name}" rows="${rows}">${esc(r[name] || '')}</textarea>` : `<input id="g_${name}" name="${name}" value="${esc(r[name] || '')}">`}
+    ${help ? `<p class="help">${help}</p>` : ''}</div>`;
+  const action = r.id ? `/relances/${esc(r.id)}/guided` : '/relances/guided';
+  const link = r.code ? `${base}/r/${r.code}` : '';
+  const body = `${CARD_CSS}<style>.field textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;font-size:15px;background:#fff;resize:vertical}.gsep{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:22px 0 4px}</style>
+  <div class="head"><div><h1>${r.id ? esc(r.org) : 'Nouvelle démo'}</h1><p class="sub">Même parcours que la Prospection, dans le thème du compte. La personne saisit son prénom, vit la démo, puis reçoit « voilà aussi ce qu’on peut faire ».</p></div></div>
+  ${link ? `<div class="linkbox"><code>${esc(link)}</code><button class="wa small" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier le lien</button><a class="ghost small" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu</a></div>` : ''}
+  <form class="card form" method="post" action="${action}" style="margin-top:16px;max-width:720px">
+    ${note ? `<p class="saved">${esc(note)}</p>` : ''}${error ? `<p class="saved" style="background:#FDEBD8;color:#A4480B">${esc(error)}</p>` : ''}
+    ${f('org', 'Entreprise', '', false)}
+    ${f('first_name', 'Contact (facultatif)', 'Pour vous repérer dans la liste. La personne saisit elle-même son prénom sur la page.', false)}
+    ${f('pain', 'Contexte : qui on veut intégrer, et pourquoi', 'Ex. ATMB veut informer les usagers de leur tronçon en temps réel sur WhatsApp, et savoir si l’info trafic arrive au bon moment.', true, 4)}
+    <div><button class="wa" type="submit" name="action" value="fill">${icon('chat', 16)} Préparer le parcours avec l’IA</button></div>
+    <div class="gsep">Le parcours</div>
+    ${f('moment_question', '1. Question d’ouverture', 'Place la personne dans le rôle du public, puis une question large. Suivie automatiquement de la mention confidentialité / STOP.')}
+    ${f('objective', '2. Ce que l’entreprise veut apprendre', 'Sert à juger si la dernière question est utile, et à orienter l’angle mort de la synthèse.', true, 2)}
+    ${f('last_question', '3. Dernière question (si le premier récit ne suffit pas)', 'Fixe, courte, elle fait apparaître l’enjeu business. Modèle restaurant : « Avez-vous commandé tout ce qui vous faisait envie ce jour-là ? »', false)}
+    ${f('example_story', '4. Situation type (si les réponses sont trop courtes)', 'Racontée à la première personne : un moment agréable, un irritant, une conséquence.')}
+    ${f('outro', '5. « Voilà aussi ce qu’on peut faire »', 'Envoyé après la synthèse, juste avant les boutons de fin.', true, 5)}
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="wa" type="submit" name="action" value="save">Enregistrer</button><a class="ghost small" href="/relances">Annuler</a></div>
+  </form>`;
+  return shell({ company, active: 'relances', todo, title: r.org || 'Nouvelle démo', body, script: CARD_SCRIPT });
+}
+
+// Relance guidée : une carte par compte, avec chaque personne passée par la démo.
+const GUIDED_STATE = (m) => (m.member_opted_out ? 'A écrit STOP' : m.report ? 'Démo terminée' : m.member_state === 'awaiting_blindspot' ? 'Arrêt à la dernière question' : 'Arrêt après l’accueil');
+function guidedCard(rows, base) {
+  const r = rows[0];
+  const link = `${base}/r/${r.code}`;
+  const people = rows.filter((x) => x.member_id);
+  const done = people.filter((x) => x.report).length;
+  const person = (x) => {
+    const m = { first_name: x.member_name, state: x.member_state, report: x.report, opted_out_at: x.member_opted_out };
+    const wa = x.member_phone && !x.member_opted_out ? `https://wa.me/${x.member_phone}?text=${encodeURIComponent(defaultMessage(m))}` : null;
+    return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px">
+      <div style="min-width:0"><div style="font-weight:600">${esc(x.member_name || 'Sans prénom')}${x.member_wants_contact ? ' <span style="color:#A4480B;font-size:12px">· veut être recontacté</span>' : ''}</div>
+      <div class="meta" style="color:var(--mute);font-size:12.5px">${esc(GUIDED_STATE(x))} · ${esc(ago(x.member_updated_at))}${x.member_contacted ? ' · contacté' : ''}</div></div>
+      ${wa ? `<a class="ghost small" href="${esc(wa)}" target="_blank" rel="noopener" data-contacted="${esc(x.member_id)}">${icon('chat', 14)} Écrire</a>` : ''}</div>`;
+  };
+  const last = people.find((x) => x.report);
+  return `<article class="pc">
+  <header><div class="avatar">${esc(initials(r.org))}</div><div class="who"><div class="name">${esc(r.org)}</div><div class="meta">${esc(r.first_name || 'Démo personnelle')} · ${r.views || 0} visite${r.views > 1 ? 's' : ''}, ${r.starts || 0} sur WhatsApp, ${done} terminée${done > 1 ? 's' : ''}</div></div></header>
+  ${last ? lemoBlock(last.report) : `<p class="empty-c">${esc(r.pain || 'Rien de reçu pour l’instant.')}</p>`}
+  ${people.length ? `<div style="display:flex;flex-direction:column;gap:10px">${people.map(person).join('')}</div>` : ''}
+  <footer>
+    <button class="wa small" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier le lien</button>
+    <a class="ghost small" href="/relances/${esc(r.id)}">Modifier</a>
+    <a class="ghost small" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu</a>
+  </footer>
+</article>`;
+}
+
+const groupRelances = (rows) => {
+  const by = new Map();
+  for (const r of rows) { if (!by.has(r.id)) by.set(r.id, []); by.get(r.id).push(r); }
+  return [...by.values()].sort((a, b) => (b[0].mode === 'guided') - (a[0].mode === 'guided'));
+};
 export function relancesView({ company, relances, todo, base, invite }) {
   const body = `${CARD_CSS}<style>.steps-mini{margin:6px 0 0 18px;font-size:13.5px}.steps-mini li{margin-top:6px}.steps-mini .k{font-size:11px;font-weight:600;text-transform:uppercase;color:var(--mute)}.steps-mini .opts{color:var(--mute)}</style>
   <div class="head"><div><h1>Relances</h1><p class="sub">Une démo préparée pour chaque compte, envoyée par vous.</p></div>
-    <form method="post" action="/relances/atelier"><button class="wa" type="submit">${icon('plus', 16)} Nouvelle relance</button></form></div>
-  <div class="intro"><div><b>Vos contacts.</b> Des personnes avec qui vous avez déjà échangé (rendez-vous, mail, relance sans réponse). Vous leur envoyez vous-même un lien préparé pour leur métier : elles vivent une expérience proche de celle de leur public. « Nouvelle relance » : vous dictez le compte à l’IA, elle construit la démo et vous donne le lien.</div></div>
-  <section class="cards" style="margin-top:20px">${relances.map((r) => relanceCard(r, base, invite)).join('') || '<div class="empty">Aucune relance pour l’instant.</div>'}</section>`;
+    <a class="wa" href="/relances/new">${icon('plus', 16)} Nouvelle démo</a></div>
+  <div class="intro"><div><b>Une démo personnelle par compte.</b> Même parcours que la Prospection, dans le thème du compte : la personne saisit son prénom, raconte son expérience, reçoit la synthèse puis « voilà aussi ce qu’on peut faire ». Vous indiquez le contexte, l’IA prépare le parcours, vous ajustez.</div></div>
+  <section class="cards" style="margin-top:20px">${groupRelances(relances).map((g) => (g[0].mode === 'guided' ? guidedCard(g, base) : g.map((r) => relanceCard(r, base, invite)).join(''))).join('') || '<div class="empty">Aucune relance pour l’instant.</div>'}</section>`;
   return shell({ company, active: 'relances', todo, title: 'Relances', body, script: CARD_SCRIPT });
 }

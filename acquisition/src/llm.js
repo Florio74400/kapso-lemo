@@ -373,8 +373,8 @@ ${GROUNDING}`,
 
 // Démo générique : le premier récit couvre-t-il déjà l'objectif du patron ? Sinon, la phrase qui précède la dernière question.
 const GenericProbe = z.object({
-  covers_objective: z.boolean().describe("true UNIQUEMENT si le récit dit à la fois comment le repas a été vécu (un moment concret, un ressenti) ET ce qui a fait commander, renoncer à commander, ou ce qui donnera envie de revenir ou non. Dans le doute : false."),
-  bridge: z.string().describe("Si covers_objective est false : UNE phrase courte (20 mots maximum) qui reprend un élément concret du récit et le relie à l'objectif du patron. Pas de question. Chaîne vide si le récit est vide ou très vague. Si covers_objective est true : chaîne vide."),
+  covers_objective: z.boolean().describe("true UNIQUEMENT si le récit dit à la fois un moment concret vécu (avec un ressenti) ET répond clairement à ce que l'entreprise cherche à apprendre (son objectif). Dans le doute : false."),
+  bridge: z.string().describe("Si covers_objective est false : UNE phrase courte (20 mots maximum) qui reprend un élément concret du récit et le relie à l'objectif de l'entreprise. Pas de question. Chaîne vide si le récit est vide ou très vague. Si covers_objective est true : chaîne vide."),
 });
 export async function genericProbe({ experience, objective }) {
   if (llmMode() === 'simulated') {
@@ -383,10 +383,45 @@ export async function genericProbe({ experience, objective }) {
   }
   return structured(
     GenericProbe,
-    `Tu es LEMO, moteur d'analyse émotionnelle en temps réel, en démo. Objectif du patron du restaurant : ${objective}
-La personne joue un client et vient de raconter son repas. Décide si son récit couvre déjà cet objectif, sinon écris la phrase qui précède la dernière question. Vouvoiement, ton chaleureux et sobre, sans emoji, sans tiret long (—) ni moyen (–).
+    `Tu es LEMO, moteur d'analyse émotionnelle en temps réel, en démo. Objectif d'enquête de l'entreprise : ${objective}
+La personne joue un client (ou un usager, un invité, un collaborateur) et vient de raconter son expérience. Décide si son récit couvre déjà cet objectif, sinon écris la phrase qui précède la dernière question. Vouvoiement, ton chaleureux et sobre, sans emoji, sans tiret long (—) ni moyen (–).
 ${GROUNDING}`,
     `<recit>${experience}</recit>`,
+  );
+}
+
+// Relance guidée : à partir du contexte d'un compte, le parcours complet, sur le modèle de la démo restaurant.
+const GuidedDraft = z.object({
+  moment_question: z.string().describe("La question d'ouverture, 40 mots maximum. Elle place la personne dans le rôle du public du compte (« Repensez à votre dernier trajet sur l'A40… »), dit en une phrase ce que l'entreprise aimerait comprendre, puis pose une question large et ouverte sur le moment qui revient en premier. Se termine par « Racontez-moi, en quelques mots ou en vocal. »"),
+  objective: z.string().describe("Ce que l'entreprise veut apprendre de son public, en une phrase concrète et métier (ce qui fait revenir, ce qui fait renoncer, ce qui manque…). Sert à juger si la dernière question est utile et à orienter l'angle mort."),
+  last_question: z.string().describe("LA dernière question, fixe, courte (15 mots maximum), fermée en apparence mais qui fait apparaître l'enjeu business du compte. Modèle pour un restaurant : « Avez-vous commandé tout ce qui vous faisait envie ce jour-là ? »"),
+  example_story: z.string().describe("Une situation type réaliste, racontée à la première personne par un membre du public (45 mots maximum), avec un moment agréable, un irritant, et la conséquence business (renoncer, ne pas revenir, en parler autour de soi)."),
+  outro: z.string().describe("Le message envoyé après la synthèse : « Voilà aussi ce qu'on peut faire » pour ce compte. 60 mots maximum, vouvoiement, 2 ou 3 usages concrets de LEMO pour ce compte (une ligne chacun, précédée de « • »), sans jargon, sans promesse chiffrée."),
+});
+export async function guidedDraft({ org, context }) {
+  if (llmMode() === 'simulated') {
+    return {
+      moment_question: `Repensez à votre dernière expérience avec ${org}. ${org} aimerait comprendre comment vous l'avez vécue. Quel moment vous revient en premier ? Racontez-moi, en quelques mots ou en vocal.`,
+      objective: `${org} veut comprendre ce qui donne envie de revenir et ce qui fait renoncer.`,
+      last_question: 'Avez-vous fait tout ce que vous aviez prévu ce jour-là ?',
+      example_story: 'Accueil chaleureux, mais vingt minutes d’attente sans information. J’ai renoncé à la deuxième activité prévue. Je reviendrai peut-être, mais pas un jour de grande affluence.',
+      outro: `*Voilà aussi ce qu'on peut faire pour ${org} :*\n• Capter le ressenti à chaud, au bon moment du parcours\n• Alerter vos équipes dès qu'un irritant revient\n• Suivre l'évolution semaine après semaine`,
+    };
+  }
+  return structured(
+    GuidedDraft,
+    `Tu prépares une démo LEMO sur WhatsApp, personnalisée pour un compte. LEMO capte le ressenti à chaud, directement sur WhatsApp, et l'analyse en temps réel.
+La démo suit TOUJOURS la même structure, validée sur une démo restaurant :
+1. Question d'ouverture large : « Repensez à votre dernier repas au restaurant. Le patron aimerait comprendre comment vous l'avez vécu. Quel moment du repas vous revient en premier ? Racontez-moi, en quelques mots ou en vocal. »
+2. Objectif d'enquête précis côté entreprise : « ce qui fait revenir, et ce qui fait commander davantage ou renoncer ».
+3. Si besoin, une dernière question fixe qui fait apparaître l'enjeu business : « Avez-vous commandé tout ce qui vous faisait envie ce jour-là ? »
+4. Synthèse : ce que l'entreprise recevrait, comparée à une enquête à J+4.
+5. Puis un message « voilà aussi ce qu'on peut faire ».
+Transpose cette structure au compte ci-dessous : la personne qui teste joue un membre du public de ce compte (client, usager, invité, collaborateur…).
+Vouvoiement, français simple, chaleureux et sobre, sans tiret long (—) ni moyen (–), sans emoji. N'invente aucun chiffre ni fait sur le compte.
+${GROUNDING}`,
+    `<compte>${org}</compte>\n<contexte>${context}</contexte>`,
+    'medium',
   );
 }
 

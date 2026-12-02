@@ -804,7 +804,7 @@ test('atelier : démo construite en conversation avec l’IA, boutons et relance
   const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
   const post = (path, body = {}) => fetch(`${base}${path}`, { method: 'POST', redirect: 'manual', headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
   const list0 = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
-  assert.match(list0, /Nouvelle relance/);
+  assert.match(list0, /Nouvelle démo/);
   assert.doesNotMatch(list0, /Formulaire classique/);
   const created = await post('/relances/atelier');
   assert.equal(created.status, 303);
@@ -1127,4 +1127,56 @@ test('coûts : IA au jeton près, WhatsApp face aux 1 000 messages gratuits', as
   assert.match(page, /0,014 \$/);
   assert.match(page, /sur 1\s000 gratuits/);
   assert.match(page, /href="\/costs"/);
+});
+
+test('relance guidée : contexte, parcours préparé par l’IA, page avec prénom, démo dans le thème, « voilà aussi ce qu’on peut faire »', async () => {
+  const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  const post = (path, body = {}) => fetch(`${base}${path}`, { method: 'POST', redirect: 'manual', headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
+  // Formulaire : contexte obligatoire, puis l'IA prépare le parcours
+  assert.match(await fetch(`${base}/relances/new`, { headers: { cookie } }).then((x) => x.text()), /Préparer le parcours avec l’IA/);
+  assert.equal((await post('/relances/guided', { org: 'Autoroute Test', action: 'fill' })).status, 400);
+  const filled = await post('/relances/guided', { org: 'Autoroute Test', first_name: 'Céline', pain: 'Informer les usagers de leur tronçon en temps réel sur WhatsApp.', action: 'fill' }).then((x) => x.text());
+  assert.match(filled, /L’IA a préparé le parcours/);
+  const r = await one(`select * from relances where org='Autoroute Test'`);
+  assert.equal(r.mode, 'guided');
+  assert.equal(r.code, 'AUTORO');
+  assert.ok(r.moment_question && r.objective && r.last_question && r.example_story && r.outro);
+  // Modifier un champ : enregistré tel quel
+  await post(`/relances/${r.id}/guided`, { org: r.org, first_name: 'Céline', pain: r.pain, moment_question: r.moment_question, objective: r.objective, last_question: 'Avez-vous été prévenu à temps ?', example_story: r.example_story, outro: 'Voilà aussi ce qu’on peut faire : alerter vos usagers.', action: 'save' });
+  assert.equal((await one('select last_question from relances where id=$1', [r.id])).last_question, 'Avez-vous été prévenu à temps ?');
+  // Page : prénom demandé, titre au nom du compte, message sans code
+  const UA = { 'user-agent': 'Mozilla/5.0 (iPhone)' };
+  const page = await fetch(`${base}/r/AUTORO`, { headers: UA }).then((x) => x.text());
+  assert.match(page, /og:title" content="Florio vous a préparé une démo LEMO pour Autoroute Test\."/);
+  assert.match(page, /placeholder="Votre prénom"/);
+  assert.match(page, /"name":"","text":"Bonjour LEMO, c'est \{prenom\}\. Je souhaite tester la démo LEMO pour Autoroute Test\.","nocode":true/);
+  // WhatsApp : la page a noté le prénom ; le message suffit
+  await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Michel`, { method: 'POST' });
+  const P = '33600999555';
+  await say(P, "Bonjour LEMO, c'est Michel. Je souhaite tester la démo LEMO pour Autoroute Test.");
+  const outs = async () => (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(P)])).map((x) => x.body);
+  let o = await outs();
+  assert.equal(o[0], "Bonjour Michel, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Florio vous a préparé cette démo pour Autoroute Test.");
+  assert.equal(o[1], `${r.moment_question}\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._`);
+  // Récit court : la dernière question du compte
+  await say(P, 'Bouchons');
+  assert.match(await lastOut(P), /Une dernière question : avez-vous été prévenu à temps \?/);
+  await say(P, 'Non');
+  o = await outs();
+  assert.ok(o.some((b) => b.startsWith('Merci ! Pour vous montrer ce que LEMO capte, prenons une situation type')), 'situation type du compte');
+  assert.ok(o.some((b) => b.startsWith('_Voici un petit extrait de ce que pourrait recevoir Autoroute Test :_')), 'synthèse au nom du compte');
+  const iOutro = o.indexOf('Voilà aussi ce qu’on peut faire : alerter vos usagers.');
+  assert.ok(iOutro > 0, '« voilà aussi ce qu’on peut faire »');
+  assert.equal(o[iOutro + 1], 'Cette petite démo vous a plu ?\nEnvie d’en savoir plus : la team LEMO peut vous recontacter. Vous pouvez aussi inviter 3 personnes à tester.');
+  // Fin : invitations vers la même démo
+  await say(P, 'Inviter 3 personnes', { buttonId: 'gen_invite' });
+  assert.ok((await lastOut(P)).includes(encodeURIComponent('préparée pour Autoroute Test')));
+  // Sans prénom noté : le nom du compte dans le message suffit
+  await say('33600999556', "Bonjour LEMO, c'est Lou. Je souhaite tester la démo LEMO pour Autoroute Test.");
+  assert.match((await lastOut('33600999556')), /^Repensez|Autoroute Test/);
+  assert.equal((await one('select r.code from members m join relances r on r.id=m.relance_id where m.phone_hash=$1', [phoneHash('33600999556')])).code, 'AUTORO');
+  // CRM : une carte par compte, avec les personnes
+  const list = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
+  assert.match(list, /Autoroute Test[\s\S]*1 terminée[\s\S]*Michel[\s\S]*Démo terminée/);
+  assert.doesNotMatch(await fetch(`${base}/prospection?f=all`, { headers: { cookie } }).then((x) => x.text()), /Michel/, 'pas en Prospection');
 });

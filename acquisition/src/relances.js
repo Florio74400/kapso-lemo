@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { query, one } from './db.js';
 import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from './conversation.js';
-import { relanceDraft, scenarioDraft, scenarioReport, relanceFill, relanceStudio, blindSpotQuestion } from './llm.js';
+import { relanceDraft, scenarioDraft, scenarioReport, relanceFill, relanceStudio, blindSpotQuestion, guidedDraft } from './llm.js';
 import { notifyNewFeedback, notifyDemoStarted, notifyContactRequest } from './notify.js';
 import { forwardMessage, logEvent } from './campaigns.js';
 import { FOUNDER_CONTACT } from './onboarding.js';
@@ -63,7 +63,11 @@ export async function removeUnlimited(phone) {
 export const GENERIC_CAMPAIGN_CAP = 3; // réponses par campagne
 const CONTACT_RE = /coordonn|contact|num[ée]ro|t[ée]l[ée]phone|appeler|joindre|mail|rendez-vous|rdv|parler/i;
 // Message transféré par la personne : ni « tu » ni « vous », un angle entreprise, et une mention de confidentialité.
-export const genericShareText = (code) => `Je viens de tester LEMO, l’analyse émotionnelle en temps réel sur WhatsApp. En le testant, j’ai pensé à l’intérêt que ça pourrait avoir en entreprise, pour la relation client comme pour les équipes. Envie d’essayer ? Ça prend deux minutes : ${config.publicUrl}/r/LEMO/${code}\n\n_Réponses confidentielles, traitées dans le respect du RGPD._`;
+// Démo guidée : la démo générique (restaurant) ou une relance « guidée » préparée pour un compte.
+export const isGuided = (r) => Boolean(r && (r.generic || r.mode === 'guided'));
+export const genericShareText = (code, r = null) => (r && !r.generic && r.org
+  ? `Je viens de tester une démo de LEMO préparée pour ${r.org} : l’analyse émotionnelle en temps réel, directement sur WhatsApp. Envie d’essayer ? Ça prend deux minutes : ${config.publicUrl}/r/${r.code}/${code}\n\n_Réponses confidentielles, traitées dans le respect du RGPD._`
+  : `Je viens de tester LEMO, l’analyse émotionnelle en temps réel sur WhatsApp. En le testant, j’ai pensé à l’intérêt que ça pourrait avoir en entreprise, pour la relation client comme pour les équipes. Envie d’essayer ? Ça prend deux minutes : ${config.publicUrl}/r/LEMO/${code}\n\n_Réponses confidentielles, traitées dans le respect du RGPD._`);
 
 export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{4,6})(?:\s+([A-Z0-9]{6}))?\)/; // (CODE) ou (CODE INVITEUR)
 // Message prérempli. « {prenom} » est remplacé par le prénom saisi sur la page ; sans prénom, la mention disparaît.
@@ -72,15 +76,22 @@ export const relanceText = (r, inviter = null, prenom = '') => `${fillPrenom(r.w
 // Prénom écrit dans le message d'arrivée (« … c'est Danielle. »), sinon le nom du profil WhatsApp.
 const NAME_RE = /c['’]est\s+([A-Za-zÀ-ÿ' -]{2,30}?)\s*[.!,(]/i;
 // Message prérempli de la démo générique, sans code : « Bonjour LEMO, c'est X. Je souhaite tester l'analyse émotionnelle. »
-export const GENERIC_OPTIN_RE = /souhaite tester l['’]analyse [ée]motionnelle/i;
+// … ou, pour une relance guidée : « Je souhaite tester la démo LEMO pour ATMB. »
+export const GENERIC_OPTIN_RE = /souhaite tester (?:l['’]analyse [ée]motionnelle|la d[ée]mo LEMO)/i;
+const ORG_RE = /la d[ée]mo LEMO pour (.+?)[.!]?\s*$/i;
 export const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 30);
 // Retrouve l'invitant d'après le prénom saisi sur la page dans les 6 dernières heures (sinon : lien principal, sans invitant).
+// La démo (générique ou guidée) est retrouvée par le prénom noté par la page, sinon par le nom du compte dans le message.
 export async function genericOptIn(msg) {
-  const r = await one('select code from relances where generic and not draft order by created_at limit 1');
-  if (!r) return null;
-  const name = normName(String(msg.body || '').match(NAME_RE)?.[1]);
-  const p = name ? await one(`select id, inviter_code from pending_invites where name_norm=$1 and created_at > now() - interval '6 hours' order by created_at desc limit 1`, [name]) : null;
+  const body = String(msg.body || '');
+  const name = normName(body.match(NAME_RE)?.[1]);
+  const p = name ? await one(`select id, inviter_code, relance_id from pending_invites where name_norm=$1 and created_at > now() - interval '6 hours' order by created_at desc limit 1`, [name]) : null;
   if (p) await query('delete from pending_invites where id=$1', [p.id]);
+  let r = p?.relance_id ? await one('select code from relances where id=$1 and not draft', [p.relance_id]) : null;
+  const org = body.match(ORG_RE)?.[1]?.trim();
+  if (!r && org) r = await one(`select code from relances where mode='guided' and not draft and lower(org)=lower($1) order by created_at desc limit 1`, [org]);
+  if (!r) r = await one('select code from relances where generic and not draft order by created_at limit 1');
+  if (!r) return null;
   return welcomeRelance(msg, r.code, p?.inviter_code || null);
 }
 const firstWord = (n) => String(n || '').trim().split(/\s+/)[0] || '';
@@ -130,9 +141,52 @@ export function relanceInvite(r) {
   return `Bonjour ${r.first_name}, j'ai préparé pour ${r.org} une démo LEMO de deux minutes, directement sur WhatsApp. Vous la vivez vous-même, puis vous la faites vivre à votre public (${r.audience}). Voici votre lien : ${config.publicUrl}/r/${r.code}`;
 }
 
+// ---------- Relance guidée : formulaire simple (contexte, puis parcours préparé par l'IA, modifiable) ----------
+const GUIDED_FIELDS = ['moment_question', 'objective', 'last_question', 'example_story', 'outro'];
+async function orgCode(org) {
+  const base = String(org || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  if (base.length >= 4 && !(await one('select 1 from relances where code=$1', [base]))) return base;
+  for (let i = 2; i < 10 && base.length >= 3; i++) {
+    const c = `${base.slice(0, 5)}${i}`;
+    if (!(await one('select 1 from relances where code=$1', [c]))) return c;
+  }
+  return uniqueCode('relances');
+}
+export async function saveGuided(input, id = null, { fill = false } = {}) {
+  const f = {
+    org: clean(input.org, 120),
+    first_name: clean(input.first_name, 60),
+    pain: clean(input.pain, 3000) || null,
+    moment_question: clean(input.moment_question, 600),
+    objective: clean(input.objective, 600) || null,
+    last_question: clean(input.last_question, 300) || null,
+    example_story: clean(input.example_story, 800) || null,
+    outro: clean(input.outro, 1500) || null,
+  };
+  if (!f.org || !f.pain) throw new Error('Indiquez l’entreprise et le contexte : qui on veut intégrer, et pourquoi.');
+  let note = '';
+  if (fill || GUIDED_FIELDS.some((k) => !f[k])) {
+    const d = await guidedDraft({ org: f.org, context: f.pain });
+    for (const k of GUIDED_FIELDS) if (fill || !f[k]) f[k] = d[k];
+    note = 'L’IA a préparé le parcours à partir du contexte. Relisez, ajustez si besoin, puis enregistrez.';
+  }
+  const cols = Object.keys(f);
+  let r;
+  if (id) {
+    await query(`update relances set ${cols.map((c, i) => `${c}=$${i + 2}`).join(', ')}, mode='guided', draft=false, updated_at=now() where id::text=$1`, [id, ...cols.map((c) => f[c])]);
+    r = await one('select * from relances where id::text=$1', [id]);
+  } else {
+    const code = await orgCode(f.org);
+    r = await one(`insert into relances (code, mode, audience, campaign_title, campaign_subject, campaign_question, ${cols.join(', ')})
+      values ($1, 'guided', '', '', '', '', ${cols.map((_, i) => `$${i + 2}`).join(', ')}) returning *`, [code, ...cols.map((c) => f[c])]);
+  }
+  return { relance: r, note };
+}
+
 export async function listRelances() {
   const rows = await query(`select r.*,
       m.id as member_id, m.state as member_state, m.updated_at as member_updated_at, m.report, m.experience, m.followup, m.blindspot, m.scenario_answers, m.first_name as member_name, m.phone as member_phone,
+      m.wants_contact_at as member_wants_contact, m.opted_out_at as member_opted_out, m.contacted_at as member_contacted,
       (select count(*)::int from ab_events e where e.member_id=m.id and e.kind='forward_click') as forwarded,
       (select count(*)::int from campaign_responses x join campaigns c on c.id=x.campaign_id where c.member_id=m.id) as participants,
       (select count(*)::int from campaign_responses x join campaigns c on c.id=x.campaign_id where c.member_id=m.id and x.state='done') as answers,
@@ -162,7 +216,7 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
   const hash = phoneHash(msg.phone);
   // Lien d'invitation d'une personne (/r/LEMO/CODE) : 5 invitations au plus, puis le lien ne sert plus.
   let inviter = null;
-  if (r.generic && inviterCode) {
+  if (isGuided(r) && inviterCode) {
     inviter = await one('select id, invites_total, phone from members where invite_code=$1 and phone_hash<>$2', [String(inviterCode).toUpperCase(), hash]);
     const already = inviter && (await one('select 1 from members where phone_hash=$1 and invited_by=$2', [hash, inviter.id]));
     if (inviter && !already) {
@@ -179,7 +233,7 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
        invites_total=excluded.invites_total, opted_out_at=null, sector=null, state=excluded.state,
        scenario_step=null, scenario_answers='[]'::jsonb, report=null, experience=null, followup=null, blindspot=null, updated_at=now()`,
     // Lien partagé (scénario) : chaque personne garde le nom de son profil WhatsApp, pour savoir qui a fait la démo.
-    [hash, msg.phone, r.generic ? (String(msg.body || '').match(NAME_RE)?.[1]?.trim() || msg.profileName || null) : scenario && msg.profileName ? msg.profileName : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', r.generic ? await invitesFor(msg.phone) : 5, inviter?.id || null],
+    [hash, msg.phone, isGuided(r) ? (String(msg.body || '').match(NAME_RE)?.[1]?.trim() || msg.profileName || null) : scenario && msg.profileName ? msg.profileName : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', isGuided(r) ? await invitesFor(msg.phone) : 5, inviter?.id || null],
   );
   await query('delete from opt_outs where phone_hash=$1', [hash]);
   const m = await one('select * from members where phone_hash=$1', [hash]);
@@ -190,8 +244,8 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     await runScenario(msg.phone, m, r, 0);
     return 'scenario_welcome';
   }
-  const lines = r.generic ? [
-    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé cette démo.`,
+  const lines = isGuided(r) ? [
+    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. ${r.generic ? 'Je vous ai préparé cette démo.' : `Florio vous a préparé cette démo pour ${r.org}.`}`,
     `${r.moment_question}\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._`,
   ] : [
     `Bonjour ${r.first_name}. Je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Florio vous a préparé cette démo pour ${r.org}.`,
@@ -209,8 +263,12 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
 export async function relanceEnding(member, phone) {
   const r = await one('select * from relances where id=$1', [member.relance_id]);
   if (!r) return;
-  if (r.generic) {
-    // Démo générique : trois suites possibles, au choix (ou aucune).
+  if (isGuided(r)) {
+    // Relance guidée : « voilà aussi ce qu'on peut faire », puis les deux suites possibles.
+    if (!r.generic && r.outro) {
+      await reply(phone, r.outro);
+      await new Promise((ok) => setTimeout(ok, PAUSE_MS * 2));
+    }
     await reply(
       phone,
       'Cette petite démo vous a plu ?\nEnvie d’en savoir plus : la team LEMO peut vous recontacter. Vous pouvez aussi inviter 3 personnes à tester.',
@@ -553,9 +611,10 @@ export async function genericChoice(msg, member, choice) {
   }
   if (choice === 'gen_invite') {
     const { n } = await one('select count(*)::int as n from members where invited_by=$1', [member.id]);
+    const rel = await one('select code, org, generic from relances where id=$1', [member.relance_id]);
     if (await isTeam(member.phone)) {
       await reply(msg.phone, 'Voici votre lien personnel, sans limite d’invitations. Touchez le bouton, choisissez les personnes, le message est prêt.',
-        { cta: { text: 'Partager le lien', url: `https://wa.me/?text=${encodeURIComponent(genericShareText(member.invite_code))}` } });
+        { cta: { text: 'Partager le lien', url: `https://wa.me/?text=${encodeURIComponent(genericShareText(member.invite_code, rel))}` } });
       return 'generic_invite';
     }
     const left = Math.max(0, (member.invites_total || GENERIC_INVITES) - n);
@@ -566,7 +625,7 @@ export async function genericChoice(msg, member, choice) {
     await reply(
       msg.phone,
       `Voici votre lien personnel : ${left} personne${left > 1 ? 's' : ''} pourront vivre la même expérience que vous. Touchez le bouton, choisissez-les, le message est prêt.`,
-      { cta: { text: 'Partager le lien', url: `https://wa.me/?text=${encodeURIComponent(genericShareText(member.invite_code))}`, footer: `${left} invitation${left > 1 ? 's' : ''} restante${left > 1 ? 's' : ''}` } },
+      { cta: { text: 'Partager le lien', url: `https://wa.me/?text=${encodeURIComponent(genericShareText(member.invite_code, rel))}`, footer: `${left} invitation${left > 1 ? 's' : ''} restante${left > 1 ? 's' : ''}` } },
     );
     return 'generic_invite';
   }
