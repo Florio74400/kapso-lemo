@@ -1014,7 +1014,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.match(pros, /<div class="lbl">Son moment<\/div><p>Ce matin, réunion tendue/);
   assert.match(pros, /invité par Margot Durand/);
   assert.match(pros, /Démo pas terminée · S’est arrêté\(e\) après l’accueil/);
-  assert.ok(pros.includes(encodeURIComponent('sans aller plus loin : un souci technique, ou pas eu le temps ?')), 'message de relance prérempli');
+  assert.ok(pros.includes(encodeURIComponent('J’ai vu que vous aviez commencé la démo sur WhatsApp.\n\nAuriez-vous, vous ou vos équipes, une quinzaine de minutes')), 'message de relance prérempli');
   assert.match(pros, /Demande à être recontacté \(/);
   assert.doesNotMatch(await fetch(`${base}/relances`, { headers: { cookie: ck } }).then((x) => x.text()), /\/r\/LEMO/);
 

@@ -174,9 +174,8 @@ export function defaultMessage(m) {
   const first = String(m.first_name || '').trim().split(/\s+/)[0];
   const hello = `Bonjour${first ? ` ${first.charAt(0).toUpperCase()}${first.slice(1).toLowerCase()}` : ''}, c’est Florio, fondateur de LEMO.`;
   if (stoppedAt(m)) {
-    return m.state === 'awaiting_blindspot'
-      ? `${hello} Vous étiez à une question de la fin de la démo ! Un souci technique, ou vous avez été coupé ? Il suffit de répondre à LEMO sur WhatsApp pour découvrir l’analyse de votre repas. 🙂`
-      : `${hello} J’ai vu que vous aviez lancé la démo sans aller plus loin : un souci technique, ou pas eu le temps ? Si cela éveille votre curiosité, il suffit de répondre à LEMO sur WhatsApp pour reprendre, ça prend une minute. 🙂`;
+    const name = first ? ` ${first.charAt(0).toUpperCase()}${first.slice(1).toLowerCase()}` : '';
+    return `Bonjour${name}, je suis Florio, fondateur de LEMO, l’outil d’analyse émotionnelle. J’ai vu que vous aviez commencé la démo sur WhatsApp.\n\nAuriez-vous, vous ou vos équipes, une quinzaine de minutes pour que je vous montre comment vous pourriez utiliser LEMO dans votre activité ?\n\nMerci et bonne journée,\nFlorio 🙂`;
   }
   // Fin du message unifiée, y compris pour les fiches déjà analysées avec l'ancienne formule.
   const msg = m.report?.founder_message || `Bonjour ${m.first_name || ''}, c’est Florio, fondateur de LEMO. Merci d’avoir testé LEMO ! Seriez-vous disponible pour en discuter ? 🙂`.replace('Bonjour ,', 'Bonjour,');
