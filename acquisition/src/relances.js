@@ -46,6 +46,18 @@ const fillPrenom = (t, prenom = '') => (prenom ? t.replace('{prenom}', prenom) :
 export const relanceText = (r, inviter = null, prenom = '') => `${fillPrenom(r.wa_message || `Hey LEMO, c'est ${r.first_name} !`, prenom)} (${r.code}${inviter ? ` ${inviter}` : ''})`;
 // Prénom écrit dans le message d'arrivée (« … c'est Danielle. »), sinon le nom du profil WhatsApp.
 const NAME_RE = /c['’]est\s+([A-Za-zÀ-ÿ' -]{2,30}?)\s*[.!,(]/i;
+// Message prérempli de la démo générique, sans code : « Bonjour LEMO, c'est X. Je souhaite tester l'analyse émotionnelle. »
+export const GENERIC_OPTIN_RE = /souhaite tester l['’]analyse [ée]motionnelle/i;
+export const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 30);
+// Retrouve l'invitant d'après le prénom saisi sur la page dans les 6 dernières heures (sinon : lien principal, sans invitant).
+export async function genericOptIn(msg) {
+  const r = await one('select code from relances where generic and not draft order by created_at limit 1');
+  if (!r) return null;
+  const name = normName(String(msg.body || '').match(NAME_RE)?.[1]);
+  const p = name ? await one(`select id, inviter_code from pending_invites where name_norm=$1 and created_at > now() - interval '6 hours' order by created_at desc limit 1`, [name]) : null;
+  if (p) await query('delete from pending_invites where id=$1', [p.id]);
+  return welcomeRelance(msg, r.code, p?.inviter_code || null);
+}
 const firstWord = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 export async function relanceExists(code) {
   return Boolean(await one('select 1 from relances where code=$1', [String(code).toUpperCase()]));

@@ -409,7 +409,7 @@ export const ExperienceReport = z.object({
   founder_message: z.string().describe('Message de Florio, fondateur de LEMO, 45 mots maximum, vouvoiement, chaleureux et sobre. Commence par « Bonjour <prénom>, c’est Florio, fondateur de LEMO. », remercie pour son test et évoque son moment de façon légère et générale, SANS aucun détail personnel ou sensible (argent, santé, famille, conflit), finit par « Si cela éveille votre intérêt, seriez-vous disponible pour en discuter ? »'),
 });
 
-export async function experienceReport({ experience, followup, answer, firstName, thin = false, sector = null, relance = null, fixedExample = null }) {
+export async function experienceReport({ experience, followup, answer, firstName, thin = false, sector = null, relance = null, fixedExample = null, objective = null }) {
   if (llmMode() === 'simulated') {
     return {
       example: thin ? 'Un rendez-vous qui commence par vingt minutes d’attente à l’accueil, puis un échange si attentionné qu’on en oublie le retard.' : null,
@@ -438,7 +438,7 @@ ${thin && fixedExample ? `Le récit est trop maigre pour une analyse honnête. R
 Extrais ce que LEMO capte pendant l'expérience : émotions et moments, point de bascule, angle mort, signaux concrets, une citation exacte.
 LEMO est un outil pour les entreprises : si le moment est privé et ne correspond à aucune expérience qu'une entreprise vend, transpose-le au lieu marchand le plus proche (business_context) et raisonne comme cette entreprise pour l'angle mort et l'enquête à J+4.
 ${sector === 'collaborateurs' ? "La personne s'intéresse à l'expérience collaborateur : l'angle mort parle de ce qu'un manager ou une direction RH apprendrait. Pour un moment de travail, business_context = null." : ''}${sector === 'direction' ? "La personne s'intéresse aux comités de direction et aux boards : l'angle mort parle de ce qu'un président ou un dirigeant apprendrait sur la dynamique de sa réunion. Pour une réunion, business_context = null. L'« enquête à J+4 » correspond alors à l'évaluation habituelle après coup (tour de table, questionnaire d'évaluation du conseil)." : ''}${relance ? `Contexte (ne pas citer tel quel) : démo préparée pour ${relance.org}, dont le public est : ${relance.audience}.` : ''}${relance?.pain ? `\nEnjeu de ${relance.org}, connu du fondateur : ${relance.pain}\nRemplis account_link : relie le moment raconté à cet enjeu, comme le ferait un conseiller qui connaît le dossier, et montre ce que LEMO changerait pour ${relance.audience}. Ne recopie pas l'enjeu, ne dis jamais « votre douleur ». Les 3 lignes « Vu par LEMO » restent sur le récit.` : '\naccount_link = null.'}
-Vouvoie toujours la personne.
+${objective ? `Objectif d'enquête (prioritaire pour l'angle mort et la bascule) : ${objective}\n` : ''}Vouvoie toujours la personne.
 Puis ce qu'une enquête de satisfaction envoyée 4 jours après obtient TYPIQUEMENT pour ce genre de moment (note et commentaire banal) : le souvenir lisse le vécu.
 Les lignes sont lues sur WhatsApp : phrases complètes, concrètes, professionnelles, pas télégraphiques, sans emoji, sans gras.
 N'utilise jamais de tiret long (—) ni de tiret moyen (–) : préfère les deux-points, la virgule ou une nouvelle phrase.

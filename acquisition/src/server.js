@@ -12,7 +12,7 @@ import * as V from './views.js';
 import { invitePage } from './invite-page.js';
 import { prospectionView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
 const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/LEMO
-import { saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
+import { normName, saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
 import { costReport } from './costs.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
@@ -183,6 +183,12 @@ export function createApp() {
     const code = String(req.query.c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || null;
     const rcode = String(req.query.r || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
     if (req.query.k === 'continue' && rcode) await query(`insert into relance_events (relance_id, kind, device) select id, 'continue', $2 from relances where code=$1`, [rcode, deviceOf(req)]).catch(() => {});
+    // Démo générique : qui invite qui (le message WhatsApp ne porte plus de code)
+    const icode = String(req.query.i || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    const iname = normName(req.query.n);
+    if (req.query.k === 'continue' && rcode && icode && iname) {
+      await query(`insert into pending_invites (relance_id, inviter_code, name_norm) select id, $2, $3 from relances where code=$1 and generic`, [rcode, icode, iname]).catch(() => {});
+    }
     else if (req.query.k === 'continue') await query(`insert into invite_events (kind, code) values ('continue',$1)`, [code]).catch(() => {});
     res.sendStatus(204);
   });

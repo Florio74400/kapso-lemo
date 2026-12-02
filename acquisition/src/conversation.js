@@ -148,6 +148,10 @@ async function route(msg) {
   // Relance : lien préparé par le fondateur pour un compte (« … (relance ABC123) »)
   const relanceMatch = text.match(relances.RELANCE_RE);
   if (relanceMatch && (/relance/i.test(relanceMatch[0]) || (await relances.relanceExists(relanceMatch[1])))) return relances.welcomeRelance(msg, relanceMatch[1], relanceMatch[2]);
+  if (!relanceMatch && relances.GENERIC_OPTIN_RE.test(text)) {
+    const started = await relances.genericOptIn(msg);
+    if (started) return started;
+  }
   // Accueil des early adopters (« Hey LEMO, c'est Florio ! »), puis leur première expérience
   if (onboarding.HEY_RE.test(text)) {
     // Une seule démo par personne (le fondateur peut recommencer pour ses tests)

@@ -692,7 +692,7 @@ test('relance : compte préparé dans le CRM, démo personnalisée, campagne pr�
   const page = await fetch(`${base}/r/${r.code}`, { headers: BROWSER }).then((x) => x.text());
   assert.match(page, /og:title" content="David, Florio vous a préparé une démo LEMO"/);
   assert.match(page, /Bonjour David,<br>Florio vous a préparé<br>une démo LEMO\./);
-  assert.match(page, new RegExp(`"relance":\\{"code":"${r.code}","name":"David","text":null\\}`));
+  assert.match(page, new RegExp(`"relance":\\{"code":"${r.code}","name":"David","text":null,"nocode":false,"inviter":""\\}`));
   assert.ok((await one('select opened_at from relances where id=$1', [r.id])).opened_at);
 
   // WhatsApp : accueil personnalisé, sa question, la relance, la synthèse, puis la campagne prête
@@ -899,7 +899,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.match(page, /og:title" content="Florio vous invite à tester LEMO sur WhatsApp\."/);
   assert.match(page, /og:description" content="Une invitation privée\. Vivez la data émotionnelle en temps réel, en un message WhatsApp\."/);
   assert.match(page, /Florio vous invite à tester LEMO<br>sur WhatsApp\./);
-  assert.match(page, /"relance":\{"code":"GENTST","name":"","text":"[^"]*"\}/, 'pas de prénom connu : la page le demande');
+  assert.match(page, /"relance":\{"code":"GENTST","name":"","text":"[^"]*","nocode":true,"inviter":""\}/, 'pas de prénom connu : la page le demande');
   assert.match(page, /placeholder="Votre prénom"/);
   const G = '33600999888';
   await say(G, 'Hey LEMO, je souhaite tester le fonctionnement et l’analyse (GENTST)', { profileName: 'Margot Durand' });
@@ -916,7 +916,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.equal((await one('select state from members where phone_hash=$1', [phoneHash(G)])).state, 'awaiting_experience', 'la démo attend toujours le récit');
   // Récit trop court : une seule relance, puis LEMO analyse une situation type (pas de deuxième relance)
   await say(G, 'Tout ok');
-  assert.match(await lastOut(G), /_Conseil : le vocal est le plus simple et le plus rapide\._$/);
+  assert.match(await lastOut(G), /Avez-vous commandé tout ce qui vous faisait envie ce jour-là \?\n\n_Conseil : le vocal est le plus simple et le plus rapide\._$/);
   await say(G, 'Top');
   const short = (await outsOf(G)).map((x) => x.body);
   const ex = short.findIndex((b) => b.startsWith('Merci ! Pour vous montrer ce que LEMO capte, prenons une situation type :'));
@@ -972,6 +972,15 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.equal((await one(`select count(*)::int as n from members where invited_by=(select id from members where invite_code='TEAMRD')`)).n, 5, 'pas de limite pour l’équipe');
   await say('33600888000', 'Inviter 3 personnes', { buttonId: 'gen_invite' });
   assert.match(await lastOut('33600888000'), /^Voici votre lien personnel, sans limite d’invitations\./);
+  // Message sans code : l'invitant est retrouvé grâce au prénom saisi sur la page
+  await fetch(`${base}/i/evt?k=continue&r=LEMO&i=TEAMRD&n=Pa%C3%BCl`, { method: 'POST' });
+  await say('33600888010', "Bonjour LEMO, c'est Paül. Je souhaite tester l'analyse émotionnelle.");
+  assert.match((await outsOf('33600888010'))[0].body, /^Bonjour Paül, je suis LEMO/);
+  assert.equal((await one('select i.invite_code from members m join members i on i.id=m.invited_by where m.phone_hash=$1', [phoneHash('33600888010')])).invite_code, 'TEAMRD');
+  // Sans page notée : lien principal, sans invitant
+  await say('33600888011', "Bonjour LEMO, c'est Zoé. Je souhaite tester l'analyse émotionnelle.");
+  assert.match((await outsOf('33600888011'))[0].body, /^Bonjour Zoé, je suis LEMO/);
+  assert.equal((await one('select invited_by from members where phone_hash=$1', [phoneHash('33600888011')])).invited_by, null);
   config.teamPhones.pop();
 
   // Le lien d'invitation du CRM, en Prospection

@@ -15,7 +15,8 @@
     if (CFG.relance) {
       // Démo générique : le message prêt contient le prénom saisi (« Bonjour LEMO, c'est Danielle. … »).
       var t = CFG.relance.text || "Hey LEMO, c'est " + (CFG.relance.name || prenom) + ' !';
-      return t.replace('{prenom}', prenom || '') + ' (' + CFG.relance.code + ')';
+      // Démo générique : pas de code visible, LEMO reconnaît la phrase (l'invitant est noté par la page).
+      return t.replace('{prenom}', prenom || '') + (CFG.relance.nocode ? '' : ' (' + CFG.relance.code + ')');
     }
     return "Hey LEMO, c'est " + prenom + ' !' + (CFG.code ? ' (invitation ' + CFG.code + ')' : '');
   };
@@ -174,7 +175,8 @@
   function go(prenom, from) {
     input.blur();
     if (CFG.relance && !DEMO) { // mesure du lien de démo : prénom saisi ou bouton touché
-      try { navigator.sendBeacon && navigator.sendBeacon('/i/evt?k=continue&r=' + encodeURIComponent(String(CFG.relance.code).split(' ')[0])); } catch (_) {}
+      var inv = CFG.relance.nocode && CFG.relance.inviter ? '&i=' + encodeURIComponent(CFG.relance.inviter) + '&n=' + encodeURIComponent(prenom || '') : '';
+      try { navigator.sendBeacon && navigator.sendBeacon('/i/evt?k=continue&r=' + encodeURIComponent(String(CFG.relance.code).split(' ')[0]) + inv); } catch (_) {}
     }
     orb.gather();
     fallback.href = waLink(prenom);

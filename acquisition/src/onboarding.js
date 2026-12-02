@@ -130,8 +130,10 @@ export async function receiveExperience(msg, member) {
     experience: text, firstName: member.first_name, register: 'vous', account: relance?.pain && !relance.generic ? relance : null,
     instruction: relance?.generic ? GENERIC_PROBE : '',
   });
-  await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', extra_probe=false, updated_at=now() where id=$1`, [member.id, text, question]);
-  await reply(msg.phone, relance?.generic ? `${question}\n\n${VOICE_TIP}` : question);
+  // Démo générique : la phrase de liaison de l'IA, puis la question fixe sur la commande.
+  const followup = relance?.generic ? `${String(question).replace(/\s*\?+\s*$/, '.').trim()} ${GENERIC_ORDER_QUESTION}`.trim() : question;
+  await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', extra_probe=false, updated_at=now() where id=$1`, [member.id, text, followup]);
+  await reply(msg.phone, relance?.generic ? `${followup}\n\n${VOICE_TIP}` : followup);
   return 'onboarding_experience';
 }
 
@@ -143,7 +145,10 @@ export function verifiedQuote(quote, ...sources) {
 }
 
 // Démo générique : la personne joue un client. La relance la fait raconter largement, ce qui sert à décider.
-const GENERIC_PROBE = "La personne joue un client : le patron du dernier restaurant où elle a mangé a confié une mission à LEMO, savoir ce qui donne envie de revenir ou fait hésiter. Pas d'« angle mort » ni de question sur l'émotion seule : invite-la à raconter son repas plus largement, comme à un ami. Le déroulé (accueil, attente, assiette, service, addition), ce qu'elle attendait, ce qui l'a marquée ou agacée, ce qu'elle dirait au patron. Vise l'information utile à une décision : ce que le patron devrait garder ou corriger. Si le récit est très court, demande clairement de raconter la scène en détail, avec une question ouverte et engageante. 35 mots maximum.";
+// Relance de la démo générique : une phrase qui relie son récit à l'objectif du patron, puis la question fixe.
+const GENERIC_PROBE = "La personne joue un client : le patron du restaurant veut comprendre comment ses clients vivent leur repas, ce qui les fait revenir et ce qui les fait commander (ou renoncer). Écris UNE seule phrase courte (20 mots maximum) qui reprend un élément concret de son récit et le relie à cet objectif. Pas de question, pas de point d'interrogation : la question est ajoutée après ta phrase. Si le récit est vide ou très vague, écris simplement « Merci. »";
+export const GENERIC_ORDER_QUESTION = 'Avez-vous commandé tout ce qui vous faisait envie ce jour-là ?';
+export const GENERIC_OBJECTIVE = "Le patron du restaurant veut comprendre comment ses clients vivent leur repas : ce qui les fait revenir, et ce qui les fait commander davantage ou renoncer (dessert, boisson, plat).";
 // Démo générique : demande de contact -> les coordonnées de Florio ; message hors sujet -> rappel que c'est une démo.
 // Dans les deux cas, la question en cours est reposée. Renvoie true si le message a été traité ici.
 export const FOUNDER_CONTACT = 'Florio, de la team LEMO :\nflorio@lemohq.com\n+33 6 85 53 17 39';
@@ -158,7 +163,7 @@ async function offDemo(msg, text, question) {
 }
 
 // Démo générique : si les deux réponses sont trop courtes, LEMO analyse cette situation type plutôt que de relancer encore.
-const GENERIC_EXAMPLE = "Samedi soir, table réservée à 20 h. Vingt minutes d'attente debout, sans un mot. Puis le serveur s'excuse, offre l'apéritif, et le plat est excellent. Je reviendrai pour la cuisine, mais l'accueil m'a refroidi.";
+const GENERIC_EXAMPLE = "Samedi soir, table réservée à 20 h. Vingt minutes d'attente debout, sans un mot. Puis le serveur s'excuse, offre l'apéritif, et le plat est excellent. On a renoncé au dessert, on avait déjà trop attendu. Je reviendrai pour la cuisine, mais l'accueil m'a refroidi.";
 const VOICE_TIP = '_Conseil : le vocal est le plus simple et le plus rapide._';
 
 // En dessous, le récit est trop maigre pour une analyse honnête : LEMO le dit et analyse un exemple.
@@ -178,7 +183,7 @@ export async function receiveBlindspot(msg, member) {
   if (relance?.generic && (await offDemo(msg, answer, member.followup))) return 'onboarding_off_demo';
   react(msg, smileyFor(answer)); // réponse à la relance : un sourire (ou une réaction d'écoute)
   let thin = words(member.experience) + words(answer) < THIN_WORDS;
-  const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin, sector: member.sector, relance: relance?.generic ? null : relance, fixedExample: relance?.generic ? GENERIC_EXAMPLE : null });
+  const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin, sector: member.sector, relance: relance?.generic ? null : relance, fixedExample: relance?.generic ? GENERIC_EXAMPLE : null, objective: relance?.generic ? GENERIC_OBJECTIVE : null });
   if (thin && relance?.generic) report.example = GENERIC_EXAMPLE;
   if (relance?.generic) report.compact = true;
   report.thin = thin && Boolean(report.example);
