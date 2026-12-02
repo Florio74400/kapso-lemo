@@ -9,8 +9,9 @@ function list(v) {
 }
 
 export const config = {
-  // Équipe LEMO (Florio, Riad) : invitations illimitées sur la démo générique. Surcharge possible par TEAM_PHONES.
-  teamPhones: list(env.TEAM_PHONES || '33685531739,447428430250'),
+  // Invitations illimitées sur la démo générique : équipe LEMO (Florio, Riad) et ambassadeurs (Mylène, Louis-Christophe).
+  // Surcharge possible par TEAM_PHONES. Les personnes qu'ils invitent n'ont que 3 invitations.
+  teamPhones: list(env.TEAM_PHONES || '33685531739,447428430250,33648168251,33603212105'),
   port: Number(env.PORT || 3000),
   publicUrl: env.PUBLIC_URL || `http://localhost:${env.PORT || 3000}`,
 
