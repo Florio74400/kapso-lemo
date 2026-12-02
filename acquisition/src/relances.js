@@ -177,7 +177,7 @@ export async function relanceEnding(member, phone) {
     await reply(
       phone,
       'Vous pouvez être recontacté par la team LEMO, ou inviter 3 personnes à tester.',
-      { buttons: [{ id: 'gen_captain', title: 'Être recontacté' }, { id: 'gen_invite', title: 'Inviter 3 testeurs' }] },
+      { buttons: [{ id: 'gen_captain', title: 'Être recontacté' }, { id: 'gen_invite', title: 'Inviter 3 personnes' }] },
     );
     return;
   }
@@ -494,7 +494,7 @@ export async function genericEnd(msg, member) {
 }
 
 // Les deux choix de fin de la démo générique (plus de campagne).
-const CHOICES = { gen_captain: /capitaine|team|contacter|recontact/i, gen_invite: /inviter|testeur/i };
+const CHOICES = { gen_captain: /capitaine|team|contacter|recontact/i, gen_invite: /inviter|testeur|personnes/i };
 export function genericChoiceOf(msg) {
   if (msg.buttonId && CHOICES[msg.buttonId]) return msg.buttonId;
   const t = String(msg.body || '').trim();

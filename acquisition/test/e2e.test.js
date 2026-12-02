@@ -943,7 +943,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.equal(await lastOut(G), 'Merci 🙂\nUn membre de la team LEMO va prendre contact avec vous.');
   assert.ok((await one('select wants_contact_at from members where phone_hash=$1', [phoneHash(G)])).wants_contact_at, 'demande de contact enregistrée');
   // 2. Invitations : lien personnel, page au prénom de Margot
-  await say(G, 'Inviter 3 testeurs', { buttonId: 'gen_invite' });
+  await say(G, 'Inviter 3 personnes', { buttonId: 'gen_invite' });
   const share = await lastOut(G);
   assert.match(share, /3 personnes pourront vivre la même expérience/);
   const shareText = decodeURIComponent(share.match(/text=(.*)$/)[1]);
@@ -970,7 +970,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   await query(`insert into members (phone_hash, phone, first_name, track, relance_id, invites_total, state, invite_code) select $1, '33600888000', 'Riad', 'relance', id, 3, 'experienced', 'TEAMRD' from relances where code='LEMO'`, [phoneHash('33600888000')]);
   for (const p of ['33600888001', '33600888002', '33600888003', '33600888004', '33600888005']) await say(p, `Hey LEMO, je souhaite tester (LEMO TEAMRD)`);
   assert.equal((await one(`select count(*)::int as n from members where invited_by=(select id from members where invite_code='TEAMRD')`)).n, 5, 'pas de limite pour l’équipe');
-  await say('33600888000', 'Inviter 3 testeurs', { buttonId: 'gen_invite' });
+  await say('33600888000', 'Inviter 3 personnes', { buttonId: 'gen_invite' });
   assert.match(await lastOut('33600888000'), /^Voici votre lien personnel, sans limite d’invitations\./);
   config.teamPhones.pop();
 
@@ -993,7 +993,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.doesNotMatch(await fetch(`${base}/relances`, { headers: { cookie: ck } }).then((x) => x.text()), /\/r\/LEMO/);
 
   // Bouton de fin touché après effacement de la fiche : renvoi vers la démo, pas l'assistant dirigeant
-  await say('33600777999', 'Inviter 3 testeurs', { buttonId: 'gen_invite' });
+  await say('33600777999', 'Inviter 3 personnes', { buttonId: 'gen_invite' });
   assert.match(await lastOut('33600777999'), /^Cette démo n'est plus active\. Pour la refaire : /);
   // Fin : un seul message, sauf demande de contact (toujours redirigée vers Florio)
   const before = (await outsOf(G)).length;
