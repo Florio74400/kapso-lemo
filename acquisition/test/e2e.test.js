@@ -916,7 +916,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.equal((await one('select state from members where phone_hash=$1', [phoneHash(G)])).state, 'awaiting_experience', 'la démo attend toujours le récit');
   // Récit trop court : une seule relance, puis LEMO analyse une situation type (pas de deuxième relance)
   await say(G, 'Tout ok');
-  assert.match(await lastOut(G), /Avez-vous commandé tout ce qui vous faisait envie ce jour-là \?\n\n_Conseil : le vocal est le plus simple et le plus rapide\._$/);
+  assert.equal(await lastOut(G), "Merci ! Il me manque quelques détails pour que vous viviez pleinement la démo.\n\nUne dernière question : avez-vous commandé tout ce qui vous faisait envie ce jour-là ?\n\n_Conseil : le vocal est le plus simple et le plus rapide._");
   await say(G, 'Top');
   const short = (await outsOf(G)).map((x) => x.body);
   const ex = short.findIndex((b) => b.startsWith('Merci ! Pour vous montrer ce que LEMO capte, prenons une situation type :'));
@@ -981,6 +981,14 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   await say('33600888011', "Bonjour LEMO, c'est Zoé. Je souhaite tester l'analyse émotionnelle.");
   assert.match((await outsOf('33600888011'))[0].body, /^Bonjour Zoé, je suis LEMO/);
   assert.equal((await one('select invited_by from members where phone_hash=$1', [phoneHash('33600888011')])).invited_by, null);
+  // Récit qui couvre déjà l'objectif du patron : pas de relance, synthèse directe
+  const Z = '33600888011';
+  await say(Z, "Samedi midi, accueil adorable et plat du jour excellent, mais le service était si lent qu'on a renoncé au dessert et au café. On reviendra pour la cuisine, mais pas un jour pressé, c'est certain.");
+  const zo = (await outsOf(Z)).map((x) => x.body);
+  assert.ok(zo.includes("Merci, j'ai tout ce qu'il me faut."), 'pas de relance');
+  assert.ok(zo.some((b) => b.startsWith('*Vu par LEMO')), 'synthèse directe');
+  assert.doesNotMatch(zo.join('\n'), /dernière question|situation type/);
+  assert.equal((await one('select state from members where phone_hash=$1', [phoneHash(Z)])).state, 'experienced');
   config.teamPhones.pop();
 
   // Le lien d'invitation du CRM, en Prospection

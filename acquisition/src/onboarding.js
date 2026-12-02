@@ -9,7 +9,7 @@ import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from '.
 import { notifyNewFeedback } from './notify.js';
 import { sendEnding } from './campaigns.js';
 import { relanceEnding } from './relances.js';
-import { blindSpotQuestion, demoAnswerKind, experienceReport } from './llm.js';
+import { blindSpotQuestion, demoAnswerKind, experienceReport, genericProbe } from './llm.js';
 
 export const INVITES_PER_MEMBER = 5;
 const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900); // rythme entre les messages, comme une vraie conversation
@@ -126,14 +126,26 @@ export async function receiveExperience(msg, member) {
   const relance = member.relance_id ? await one('select org, pain, generic, moment_question from relances where id=$1', [member.relance_id]) : null;
   if (relance?.generic && (await offDemo(msg, text, relance.moment_question))) return 'onboarding_off_demo';
   react(msg, '👍'); // premier récit : un pouce
+  if (relance?.generic) {
+    // Démo générique : pas de relance si le récit couvre déjà l'objectif du patron ; sinon, une dernière question annoncée.
+    const probe = await genericProbe({ experience: text, objective: GENERIC_OBJECTIVE }).catch(() => ({ covers_objective: false, bridge: '' }));
+    if (probe.covers_objective) {
+      await query(`update members set experience=$2, followup=null, state='awaiting_blindspot', updated_at=now() where id=$1`, [member.id, text]);
+      await reply(msg.phone, "Merci, j'ai tout ce qu'il me faut.");
+      await pause(PAUSE_MS);
+      return completeDemo(msg, { ...member, experience: text, followup: null }, '', relance, { skipped: true });
+    }
+    const bridge = String(probe.bridge || '').replace(/\s*\?+\s*$/, '.').trim();
+    const followup = `${bridge ? `${bridge} ` : ''}Une dernière question : ${GENERIC_ORDER_QUESTION.charAt(0).toLowerCase()}${GENERIC_ORDER_QUESTION.slice(1)}`;
+    await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', extra_probe=false, updated_at=now() where id=$1`, [member.id, text, followup]);
+    await reply(msg.phone, `Merci ! Il me manque quelques détails pour que vous viviez pleinement la démo.\n\n${followup}\n\n${VOICE_TIP}`);
+    return 'onboarding_experience';
+  }
   const { question } = await blindSpotQuestion({
     experience: text, firstName: member.first_name, register: 'vous', account: relance?.pain && !relance.generic ? relance : null,
-    instruction: relance?.generic ? GENERIC_PROBE : '',
   });
-  // Démo générique : la phrase de liaison de l'IA, puis la question fixe sur la commande.
-  const followup = relance?.generic ? `${String(question).replace(/\s*\?+\s*$/, '.').trim()} ${GENERIC_ORDER_QUESTION}`.trim() : question;
-  await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', extra_probe=false, updated_at=now() where id=$1`, [member.id, text, followup]);
-  await reply(msg.phone, relance?.generic ? `${followup}\n\n${VOICE_TIP}` : followup);
+  await query(`update members set experience=$2, followup=$3, state='awaiting_blindspot', extra_probe=false, updated_at=now() where id=$1`, [member.id, text, question]);
+  await reply(msg.phone, question);
   return 'onboarding_experience';
 }
 
@@ -144,9 +156,7 @@ export function verifiedQuote(quote, ...sources) {
   return q.length >= 8 && sources.some((s) => norm(s).includes(q)) ? String(quote).trim().replace(/^[«"“\s]+|[»"”\s]+$/g, '') : null;
 }
 
-// Démo générique : la personne joue un client. La relance la fait raconter largement, ce qui sert à décider.
-// Relance de la démo générique : une phrase qui relie son récit à l'objectif du patron, puis la question fixe.
-const GENERIC_PROBE = "La personne joue un client : le patron du restaurant veut comprendre comment ses clients vivent leur repas, ce qui les fait revenir et ce qui les fait commander (ou renoncer). Écris UNE seule phrase courte (20 mots maximum) qui reprend un élément concret de son récit et le relie à cet objectif. Pas de question, pas de point d'interrogation : la question est ajoutée après ta phrase. Si le récit est vide ou très vague, écris simplement « Merci. »";
+// Démo générique : la dernière question (retour de Louis-Christophe) et l'objectif d'enquête du patron.
 export const GENERIC_ORDER_QUESTION = 'Avez-vous commandé tout ce qui vous faisait envie ce jour-là ?';
 export const GENERIC_OBJECTIVE = "Le patron du restaurant veut comprendre comment ses clients vivent leur repas : ce qui les fait revenir, et ce qui les fait commander davantage ou renoncer (dessert, boisson, plat).";
 // Démo générique : demande de contact -> les coordonnées de Florio ; message hors sujet -> rappel que c'est une démo.
@@ -182,8 +192,13 @@ export async function receiveBlindspot(msg, member) {
   const relance = member.relance_id ? await one('select org, audience, pain, generic from relances where id=$1', [member.relance_id]) : null;
   if (relance?.generic && (await offDemo(msg, answer, member.followup))) return 'onboarding_off_demo';
   react(msg, smileyFor(answer)); // réponse à la relance : un sourire (ou une réaction d'écoute)
-  let thin = words(member.experience) + words(answer) < THIN_WORDS;
-  const report = await experienceReport({ experience: member.experience, followup: member.followup, answer, firstName: member.first_name, thin, sector: member.sector, relance: relance?.generic ? null : relance, fixedExample: relance?.generic ? GENERIC_EXAMPLE : null, objective: relance?.generic ? GENERIC_OBJECTIVE : null });
+  return completeDemo(msg, member, answer, relance);
+}
+
+// Synthèse et fin de démo (après la réponse à la relance, ou directement si le premier récit suffit).
+async function completeDemo(msg, member, answer, relance, { skipped = false } = {}) {
+  let thin = !skipped && words(member.experience) + words(answer) < THIN_WORDS;
+  const report = await experienceReport({ experience: member.experience, followup: member.followup || '', answer, firstName: member.first_name, thin, sector: member.sector, relance: relance?.generic ? null : relance, fixedExample: relance?.generic ? GENERIC_EXAMPLE : null, objective: relance?.generic ? GENERIC_OBJECTIVE : null });
   if (thin && relance?.generic) report.example = GENERIC_EXAMPLE;
   if (relance?.generic) report.compact = true;
   report.thin = thin && Boolean(report.example);

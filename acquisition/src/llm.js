@@ -371,6 +371,25 @@ ${GROUNDING}`,
   );
 }
 
+// Démo générique : le premier récit couvre-t-il déjà l'objectif du patron ? Sinon, la phrase qui précède la dernière question.
+const GenericProbe = z.object({
+  covers_objective: z.boolean().describe("true UNIQUEMENT si le récit dit à la fois comment le repas a été vécu (un moment concret, un ressenti) ET ce qui a fait commander, renoncer à commander, ou ce qui donnera envie de revenir ou non. Dans le doute : false."),
+  bridge: z.string().describe("Si covers_objective est false : UNE phrase courte (20 mots maximum) qui reprend un élément concret du récit et le relie à l'objectif du patron. Pas de question. Chaîne vide si le récit est vide ou très vague. Si covers_objective est true : chaîne vide."),
+});
+export async function genericProbe({ experience, objective }) {
+  if (llmMode() === 'simulated') {
+    const covers = experience.split(/\s+/).length >= 30 && /command|dessert|renonc|reviendr|revenir/i.test(experience);
+    return { covers_objective: covers, bridge: covers || experience.split(/\s+/).length < 5 ? '' : 'Ce moment compte beaucoup pour le patron.' };
+  }
+  return structured(
+    GenericProbe,
+    `Tu es LEMO, moteur d'analyse émotionnelle en temps réel, en démo. Objectif du patron du restaurant : ${objective}
+La personne joue un client et vient de raconter son repas. Décide si son récit couvre déjà cet objectif, sinon écris la phrase qui précède la dernière question. Vouvoiement, ton chaleureux et sobre, sans emoji, sans tiret long (—) ni moyen (–).
+${GROUNDING}`,
+    `<recit>${experience}</recit>`,
+  );
+}
+
 // Démo générique : la réponse de la personne joue-t-elle le jeu, demande-t-elle un contact, ou sort-elle de la démo ?
 const DemoAnswerKind = z.object({
   kind: z.enum(['answer', 'contact', 'off_topic']).describe("answer : elle répond, même très court ou vague (« tout ok », « bof », un avis, un détail). contact : elle demande à joindre quelqu'un (coordonnées, numéro, e-mail, rendez-vous, parler à un humain). off_topic : elle sort de la démo (question sur LEMO, le prix ou le fonctionnement, demande sans rapport, message incompréhensible, provocation)."),
