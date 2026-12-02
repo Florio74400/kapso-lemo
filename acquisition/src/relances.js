@@ -188,7 +188,7 @@ export async function relanceEnding(member, phone) {
     // Démo générique : trois suites possibles, au choix (ou aucune).
     await reply(
       phone,
-      'Vous pouvez être recontacté par la team LEMO, ou inviter 3 personnes à tester.',
+      'Cette petite démo vous a plu ?\nEnvie d’en savoir plus : la team LEMO peut vous recontacter. Vous pouvez aussi inviter 3 personnes à tester.',
       { buttons: [{ id: 'gen_captain', title: 'Être recontacté' }, { id: 'gen_invite', title: 'Inviter 3 personnes' }] },
     );
     return;
