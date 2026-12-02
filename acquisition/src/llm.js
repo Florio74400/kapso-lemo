@@ -392,10 +392,11 @@ ${GROUNDING}`,
 
 // Relance guidée : à partir du contexte d'un compte, le parcours complet, sur le modèle de la démo restaurant.
 const GuidedDraft = z.object({
-  moment_question: z.string().describe("La question d'ouverture, 40 mots maximum. Elle place la personne dans le rôle du public du compte (« Repensez à votre dernier trajet sur l'A40… »), dit en une phrase ce que l'entreprise aimerait comprendre, puis pose une question large et ouverte sur le moment qui revient en premier. Se termine par « Racontez-moi, en quelques mots ou en vocal. »"),
+  moment_question: z.string().describe("La mise en situation et la question d'ouverture, 70 mots maximum. Commence par « Imaginez : vous êtes … » (le rôle du public du compte et la situation, ce qu'il reçoit ou vit), dit en une phrase ce que l'entreprise aimerait comprendre, puis pose une question large et ouverte sur le moment qui revient en premier. Se termine par « Racontez-moi, en quelques mots ou en vocal. »"),
   objective: z.string().describe("Ce que l'entreprise veut apprendre de son public, en une phrase concrète et métier (ce qui fait revenir, ce qui fait renoncer, ce qui manque…). Sert à juger si la dernière question est utile et à orienter l'angle mort."),
   last_question: z.string().describe("LA dernière question, fixe, courte (15 mots maximum), fermée en apparence mais qui fait apparaître l'enjeu business du compte. Modèle pour un restaurant : « Avez-vous commandé tout ce qui vous faisait envie ce jour-là ? »"),
   example_story: z.string().describe("Une situation type réaliste, racontée à la première personne par un membre du public (45 mots maximum), avec un moment agréable, un irritant, et la conséquence business (renoncer, ne pas revenir, en parler autour de soi)."),
+  quick_answer: z.string().describe("La réponse type envoyée quand la personne touche « Réponse rapide » : 7 à 8 lignes à la première personne, comme l'écrirait un membre typique du public (par ex. un commerçant, un usager), avec un moment concret, un ressenti, un irritant précis ET une réponse claire à l'objectif de l'entreprise, pour qu'aucune relance ne soit nécessaire."),
   outro: z.string().describe("Le message envoyé après la synthèse : « Voilà aussi ce qu'on peut faire » pour ce compte. 60 mots maximum, vouvoiement, 2 ou 3 usages concrets de LEMO pour ce compte (une ligne chacun, précédée de « • »), sans jargon, sans promesse chiffrée."),
 });
 export async function guidedDraft({ org, context }) {
@@ -405,6 +406,7 @@ export async function guidedDraft({ org, context }) {
       objective: `${org} veut comprendre ce qui donne envie de revenir et ce qui fait renoncer.`,
       last_question: 'Avez-vous fait tout ce que vous aviez prévu ce jour-là ?',
       example_story: 'Accueil chaleureux, mais vingt minutes d’attente sans information. J’ai renoncé à la deuxième activité prévue. Je reviendrai peut-être, mais pas un jour de grande affluence.',
+      quick_answer: 'Je suis venu un samedi avec ma famille. L’accueil était chaleureux et l’ambiance très agréable. Mais nous avons attendu vingt minutes sans aucune information, et personne n’est venu nous expliquer pourquoi. Du coup, nous avons renoncé à la deuxième activité prévue. Nous reviendrons, mais pas un jour de grande affluence, et seulement si nous sommes prévenus en cas d’attente.',
       outro: `*Voilà aussi ce qu'on peut faire pour ${org} :*\n• Capter le ressenti à chaud, au bon moment du parcours\n• Alerter vos équipes dès qu'un irritant revient\n• Suivre l'évolution semaine après semaine`,
     };
   }
@@ -417,6 +419,7 @@ La démo suit TOUJOURS la même structure, validée sur une démo restaurant :
 3. Si besoin, une dernière question fixe qui fait apparaître l'enjeu business : « Avez-vous commandé tout ce qui vous faisait envie ce jour-là ? »
 4. Synthèse : ce que l'entreprise recevrait, comparée à une enquête à J+4.
 5. Puis un message « voilà aussi ce qu'on peut faire ».
+Si le contexte contient des consignes du fondateur (mise en situation, ton, ce qu'il veut voir), applique-les dans les champs.
 Transpose cette structure au compte ci-dessous : la personne qui teste joue un membre du public de ce compte (client, usager, invité, collaborateur…).
 Vouvoiement, français simple, chaleureux et sobre, sans tiret long (—) ni moyen (–), sans emoji. N'invente aucun chiffre ni fait sur le compte.
 ${GROUNDING}`,

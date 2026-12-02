@@ -142,7 +142,7 @@ export function relanceInvite(r) {
 }
 
 // ---------- Relance guidée : formulaire simple (contexte, puis parcours préparé par l'IA, modifiable) ----------
-const GUIDED_FIELDS = ['moment_question', 'objective', 'last_question', 'example_story', 'outro'];
+const GUIDED_FIELDS = ['moment_question', 'objective', 'last_question', 'example_story', 'quick_answer', 'outro'];
 async function orgCode(org) {
   const base = String(org || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   if (base.length >= 4 && !(await one('select 1 from relances where code=$1', [base]))) return base;
@@ -161,6 +161,7 @@ export async function saveGuided(input, id = null, { fill = false } = {}) {
     objective: clean(input.objective, 600) || null,
     last_question: clean(input.last_question, 300) || null,
     example_story: clean(input.example_story, 800) || null,
+    quick_answer: clean(input.quick_answer, 1500) || null,
     outro: clean(input.outro, 1500) || null,
   };
   if (!f.org || !f.pain) throw new Error('Indiquez l’entreprise et le contexte : qui on veut intégrer, et pourquoi.');
@@ -245,16 +246,20 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     return 'scenario_welcome';
   }
   const lines = isGuided(r) ? [
-    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. ${r.generic ? 'Je vous ai préparé cette démo.' : `Florio vous a préparé cette démo pour ${r.org}.`}`,
+    `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. ${r.generic ? 'Je vous ai préparé cette démo.' : 'Je vous ai préparé une démo.'}`,
     `${r.moment_question}\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._`,
   ] : [
     `Bonjour ${r.first_name}. Je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Florio vous a préparé cette démo pour ${r.org}.`,
     "Elle se fait en deux temps : vous la vivez vous-même, puis vous la faites vivre à votre public. Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter.",
     r.moment_question,
   ];
+  // Relance guidée avec réponse type : un bouton « Réponse rapide » sous la question d'ouverture.
+  const quick = isGuided(r) && !r.generic && r.quick_answer;
   for (const [i, line] of lines.entries()) {
     if (i) await pause(PAUSE_MS);
-    await reply(msg.phone, line);
+    const last = i === lines.length - 1;
+    if (quick && last) await reply(msg.phone, `${line}\n_Pressé ? Touchez « Réponse rapide » : LEMO répond pour vous._`, { buttons: [{ id: 'quick_answer', title: 'Réponse rapide' }] });
+    else await reply(msg.phone, line);
   }
   return 'relance_welcome';
 }
@@ -264,10 +269,10 @@ export async function relanceEnding(member, phone) {
   const r = await one('select * from relances where id=$1', [member.relance_id]);
   if (!r) return;
   if (isGuided(r)) {
-    // Relance guidée : « voilà aussi ce qu'on peut faire », puis les deux suites possibles.
-    if (!r.generic && r.outro) {
-      await reply(phone, r.outro);
-      await new Promise((ok) => setTimeout(ok, PAUSE_MS * 2));
+    // Relance guidée : fin du test sur « voilà aussi ce qu'on peut faire », sans boutons (contact déjà connu).
+    if (!r.generic) {
+      if (r.outro) await reply(phone, r.outro);
+      return;
     }
     await reply(
       phone,

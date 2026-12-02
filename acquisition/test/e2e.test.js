@@ -1156,8 +1156,8 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   await say(P, "Bonjour LEMO, c'est Michel. Je souhaite tester la démo LEMO pour Autoroute Test.");
   const outs = async () => (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(P)])).map((x) => x.body);
   let o = await outs();
-  assert.equal(o[0], "Bonjour Michel, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Florio vous a préparé cette démo pour Autoroute Test.");
-  assert.equal(o[1], `${r.moment_question}\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._`);
+  assert.equal(o[0], "Bonjour Michel, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé une démo.");
+  assert.equal(o[1], `${r.moment_question}\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._\n_Pressé ? Touchez « Réponse rapide » : LEMO répond pour vous._`);
   // Récit court : la dernière question du compte
   await say(P, 'Bouchons');
   assert.match(await lastOut(P), /Une dernière question : avez-vous été prévenu à temps \?/);
@@ -1167,16 +1167,24 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   assert.ok(o.some((b) => b.startsWith('_Voici un petit extrait de ce que pourrait recevoir Autoroute Test :_')), 'synthèse au nom du compte');
   const iOutro = o.indexOf('Voilà aussi ce qu’on peut faire : alerter vos usagers.');
   assert.ok(iOutro > 0, '« voilà aussi ce qu’on peut faire »');
-  assert.equal(o[iOutro + 1], 'Cette petite démo vous a plu ?\nEnvie d’en savoir plus : la team LEMO peut vous recontacter. Vous pouvez aussi inviter 3 personnes à tester.');
-  // Fin : invitations vers la même démo
-  await say(P, 'Inviter 3 personnes', { buttonId: 'gen_invite' });
-  assert.ok((await lastOut(P)).includes(encodeURIComponent('préparée pour Autoroute Test')));
+  assert.equal(iOutro, o.length - 1, 'fin du test : pas de boutons après « voilà aussi ce qu’on peut faire »');
+  // « Réponse rapide » : réponse type, synthèse directe, fin
+  const Q = '33600999557';
+  await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Rapide`, { method: 'POST' });
+  await say(Q, "Bonjour LEMO, c'est Rapide. Je souhaite tester la démo LEMO pour Autoroute Test.");
+  await say(Q, 'Réponse rapide', { buttonId: 'quick_answer' });
+  const q = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(Q)])).map((x) => x.body);
+  const r2 = await one('select quick_answer from relances where id=$1', [r.id]);
+  assert.ok(q.includes(`Voici une réponse type, comme si vous l’aviez envoyée :\n\n_« ${r2.quick_answer} »_`));
+  assert.doesNotMatch(q.join('\n'), /dernière question/);
+  assert.ok(q.some((b) => b.startsWith('_Voici un petit extrait de ce que pourrait recevoir Autoroute Test')));
+  assert.equal(q.at(-1), 'Voilà aussi ce qu’on peut faire : alerter vos usagers.');
   // Sans prénom noté : le nom du compte dans le message suffit
   await say('33600999556', "Bonjour LEMO, c'est Lou. Je souhaite tester la démo LEMO pour Autoroute Test.");
   assert.match((await lastOut('33600999556')), /^Repensez|Autoroute Test/);
   assert.equal((await one('select r.code from members m join relances r on r.id=m.relance_id where m.phone_hash=$1', [phoneHash('33600999556')])).code, 'AUTORO');
   // CRM : une carte par compte, avec les personnes
   const list = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
-  assert.match(list, /Autoroute Test[\s\S]*1 terminée[\s\S]*Michel[\s\S]*Démo terminée/);
+  assert.match(list, /Autoroute Test[\s\S]*2 terminées[\s\S]*Michel[\s\S]*Démo terminée/);
   assert.doesNotMatch(await fetch(`${base}/prospection?f=all`, { headers: { cookie } }).then((x) => x.text()), /Michel/, 'pas en Prospection');
 });

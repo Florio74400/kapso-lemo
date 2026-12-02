@@ -125,6 +125,13 @@ export async function receiveExperience(msg, member) {
   }
   const relance = member.relance_id ? await one('select * from relances where id=$1', [member.relance_id]) : null;
   const guide = guideOf(relance);
+  // « Réponse rapide » : la réponse type du compte, puis la synthèse directement (pas de relance).
+  if (guide?.quick && (msg.buttonId === 'quick_answer' || /^r[ée]ponse rapide$/i.test(text))) {
+    await query(`update members set experience=$2, followup=null, state='awaiting_blindspot', updated_at=now() where id=$1`, [member.id, guide.quick]);
+    await reply(msg.phone, `Voici une réponse type, comme si vous l’aviez envoyée :\n\n_« ${guide.quick} »_`);
+    await pause(PAUSE_MS);
+    return completeDemo(msg, { ...member, experience: guide.quick, followup: null }, '', relance, { skipped: true });
+  }
   if (guide && (await offDemo(msg, text, relance.moment_question))) return 'onboarding_off_demo';
   react(msg, '👍'); // premier récit : un pouce
   if (guide) {
@@ -186,6 +193,7 @@ export function guideOf(r) {
     example: r.example_story || null,
     recipient: r.org,
     outro: r.outro || null,
+    quick: r.quick_answer || null,
   };
 }
 const VOICE_TIP = '_Conseil : le vocal est le plus simple et le plus rapide._';
