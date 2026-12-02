@@ -232,6 +232,7 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   <nav class="nav">
     <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection <span class="count">${todo}</span></a>
     <a class="${active === 'relances' ? 'on' : ''}" href="/relances">${icon('target')} Relances</a>
+    <a class="${active === 'unlimited' ? 'on' : ''}" href="/illimites">${icon('plus')} Illimités</a>
   </nav>
   <div class="group">Administration</div>
   <nav class="nav">
@@ -298,6 +299,24 @@ const SECTOR_LABEL = { client: 'Expérience client', collaborateurs: 'Collaborat
 
 // Prospection : du lien d'invitation aux retours de la campagne (option B).
 
+
+// ---------- Illimités : qui peut inviter sans limite (les personnes invitées n'ont que 3 invitations) ----------
+export function unlimitedView({ company, todo, people, saved, error }) {
+  const row = (u) => `<div class="pr" style="cursor:default;grid-template-columns:minmax(0,1fr) auto">
+      <div><div class="nm">${esc(u.name)}</div><div class="src">${esc(phoneFmt(u.phone))} · ${u.invite_code ? `démo faite${u.invited ? `, ${u.invited} personne${u.invited > 1 ? 's' : ''} invitée${u.invited > 1 ? 's' : ''}` : ''}` : 'pas encore fait la démo'}</div></div>
+      <form method="post" action="/illimites/retirer" onsubmit="return confirm('Retirer ${esc(u.name).replace(/'/g, '’')} des illimités ?')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="wa" type="submit" style="background:#fff;color:var(--ink);border:1px solid var(--line)">Retirer</button></form>
+    </div>`;
+  const body = `<div class="head"><div><h1>Invitations illimitées</h1><p class="sub">Ces personnes peuvent partager la démo sans limite. Les personnes qu’elles invitent n’ont que 3 invitations.</p></div></div>
+  ${LIST_CSS}
+  <div class="rows" style="margin-top:20px;max-width:640px">${people.length ? people.map(row).join('') : '<p style="padding:16px;color:var(--mute)">Personne pour l’instant.</p>'}</div>
+  <form class="card form" method="post" action="/illimites" style="margin-top:16px;max-width:640px">
+    ${saved ? '<p class="saved">Enregistré.</p>' : ''}${error ? `<p class="saved" style="background:#FDEBD8;color:#A4480B">${esc(error)}</p>` : ''}
+    <div class="field"><label for="u_name">Prénom et nom</label><input id="u_name" name="name" required placeholder="Bruno Clément"></div>
+    <div class="field"><label for="u_phone">Numéro WhatsApp</label><input id="u_phone" name="phone" inputmode="tel" required placeholder="+33 6 12 34 56 78"><p class="help">Format libre : +33 6…, 06…, ou un numéro étranger avec son indicatif.</p></div>
+    <div><button class="wa" type="submit">${icon('plus', 16)} Ajouter</button></div>
+  </form>`;
+  return shell({ company, active: 'unlimited', todo, title: 'Illimités', body });
+}
 
 export function settingsView({ company, settings, saved, todo }) {
   const body = `<div class="head"><div><h1>Réglages</h1><p class="sub">Où vous recevez les alertes, et votre numéro.</p></div></div>

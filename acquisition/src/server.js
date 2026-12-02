@@ -10,9 +10,9 @@ import { buildReport } from './report.js';
 import { startJobs } from './jobs.js';
 import * as V from './views.js';
 import { invitePage } from './invite-page.js';
-import { prospectionView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
+import { prospectionView, unlimitedView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
 const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/LEMO
-import { normName, saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
+import { normName, listUnlimited, addUnlimited, removeUnlimited, saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
 import { costReport } from './costs.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
@@ -504,6 +504,17 @@ export function createApp() {
       invites_per_member: INVITES_PER_MEMBER,
     };
     res.send(settingsView({ company: req.company, settings, saved: req.query.saved, todo }));
+  });
+  app.get('/illimites', auth, async (req, res) => {
+    res.send(unlimitedView({ company: req.company, todo: await todoCount(), people: await listUnlimited(), saved: req.query.saved, error: req.query.err ? 'Indiquez un prénom et un numéro valide.' : null }));
+  });
+  app.post('/illimites', auth, async (req, res) => {
+    const ok = await addUnlimited(req.body.name, req.body.phone);
+    res.redirect(ok ? '/illimites?saved=1' : '/illimites?err=1');
+  });
+  app.post('/illimites/retirer', auth, async (req, res) => {
+    await removeUnlimited(req.body.phone);
+    res.redirect('/illimites?saved=1');
   });
   app.get('/costs', auth, async (req, res) => {
     res.send(costsView({ company: req.company, todo: await todoCount(), c: await costReport() }));

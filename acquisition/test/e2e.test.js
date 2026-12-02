@@ -966,7 +966,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   await say('33600555006', `Hey LEMO, je souhaite tester (LEMO ${m.invite_code})`);
   assert.match(await lastOut('33600555006'), /déjà été utilisé par le nombre maximum de personnes/);
   // Équipe LEMO : invitations illimitées
-  config.teamPhones.push('33600888000');
+  await query(`insert into unlimited_inviters (phone, name) values ('33600888000','Riad Test')`);
   await query(`insert into members (phone_hash, phone, first_name, track, relance_id, invites_total, state, invite_code) select $1, '33600888000', 'Riad', 'relance', id, 3, 'experienced', 'TEAMRD' from relances where code='LEMO'`, [phoneHash('33600888000')]);
   for (const p of ['33600888001', '33600888002', '33600888003', '33600888004', '33600888005']) await say(p, `Hey LEMO, je souhaite tester (LEMO TEAMRD)`);
   assert.equal((await one(`select count(*)::int as n from members where invited_by=(select id from members where invite_code='TEAMRD')`)).n, 5, 'pas de limite pour l’équipe');
@@ -989,7 +989,14 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.ok(zo.some((b) => b.startsWith('_Voici un petit extrait de ce que pourrait recevoir le restaurateur')), 'synthèse directe');
   assert.doesNotMatch(zo.join('\n'), /dernière question|situation type/);
   assert.equal((await one('select state from members where phone_hash=$1', [phoneHash(Z)])).state, 'experienced');
-  config.teamPhones.pop();
+  // Vue « Illimités » du CRM : liste, ajout (numéro saisi au format français), retrait
+  const ckU = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  assert.match(await fetch(`${base}/illimites`, { headers: { cookie: ckU } }).then((x) => x.text()), /Riad Test[\s\S]*démo faite, 6 personnes invitées/);
+  await fetch(`${base}/illimites`, { method: 'POST', redirect: 'manual', headers: { cookie: ckU, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ name: 'Bruno Test', phone: '06 08 82 72 99' }) });
+  assert.equal((await one(`select name from unlimited_inviters where phone='33608827299'`)).name, 'Bruno Test');
+  await fetch(`${base}/illimites/retirer`, { method: 'POST', redirect: 'manual', headers: { cookie: ckU, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ phone: '33600888000' }) });
+  assert.equal(await one(`select 1 from unlimited_inviters where phone='33600888000'`), null);
+  assert.equal((await one(`select invites_total from members where phone='33600888000'`)).invites_total, 3);
 
   // Le lien d'invitation du CRM, en Prospection
   const ck = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
