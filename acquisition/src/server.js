@@ -172,7 +172,8 @@ export function createApp() {
     const url = /^https?:\/\//i.test(m.cta_url || '') ? m.cta_url : `${config.publicUrl}/avis-demo`;
     res.send(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Votre avis</title>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;background:#fff;color:#1A1A1A;padding:24px 18px;box-sizing:border-box}main{max-width:440px;margin:0 auto}h1{font-size:20px;margin:6px 0 4px}p{color:#555;line-height:1.5;font-size:15px}.box{border:1px solid #E9E9EC;border-radius:14px;padding:14px;font-size:16px;line-height:1.5;white-space:pre-wrap;margin:14px 0}button,a.b{display:block;width:100%;box-sizing:border-box;text-align:center;border:0;border-radius:12px;padding:15px;font-size:16px;font-weight:600;cursor:pointer;text-decoration:none}button{background:#1A1A1A;color:#fff}a.b{background:#fff;color:#1A1A1A;border:1px solid #E9E9EC;margin-top:10px}.ok{color:#1E8A63;font-size:14px;text-align:center;min-height:20px;margin-top:8px}</style>
-<main><h1>Votre avis est prêt</h1><p>Touchez le bouton : votre avis est copié et la page Google du magasin s’ouvre. Choisissez vos étoiles, collez le texte (appui long, « Coller »), puis publiez.</p>
+<main><h1>Votre avis est prêt</h1><p>Un geste : le bouton copie votre avis et ouvre la page Google du magasin.</p>
+<ol style="color:#555;font-size:15px;line-height:1.6;padding-left:20px;margin:8px 0 0"><li>Choisissez vos étoiles</li><li>Collez votre avis : appui long dans la zone de texte puis « Coller » (Ctrl+V sur ordinateur)</li><li>Touchez « Publier »</li></ol>
 <div class="box" id="t">${esc(m.review_text)}</div>
 <button id="go" type="button">Copier mon avis et ouvrir Google</button><div class="ok" id="ok"></div>
 <a class="b" href="${esc(url)}">Ouvrir Google sans copier</a></main>
