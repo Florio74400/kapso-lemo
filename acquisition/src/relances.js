@@ -187,7 +187,7 @@ export async function saveGuided(input, id = null, { fill = false } = {}) {
 export async function listRelances() {
   const rows = await query(`select r.*,
       m.id as member_id, m.state as member_state, m.updated_at as member_updated_at, m.report, m.experience, m.followup, m.blindspot, m.scenario_answers, m.first_name as member_name, m.phone as member_phone,
-      m.wants_contact_at as member_wants_contact, m.opted_out_at as member_opted_out, m.contacted_at as member_contacted,
+      m.wants_contact_at as member_wants_contact, m.wa_name as member_wa_name, m.opted_out_at as member_opted_out, m.contacted_at as member_contacted,
       (select count(*)::int from ab_events e where e.member_id=m.id and e.kind='forward_click') as forwarded,
       (select count(*)::int from campaign_responses x join campaigns c on c.id=x.campaign_id where c.member_id=m.id) as participants,
       (select count(*)::int from campaign_responses x join campaigns c on c.id=x.campaign_id where c.member_id=m.id and x.state='done') as answers,
@@ -237,6 +237,7 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     [hash, msg.phone, isGuided(r) ? (String(msg.body || '').match(NAME_RE)?.[1]?.trim() || msg.profileName || null) : scenario && msg.profileName ? msg.profileName : r.first_name, r.id, scenario ? 'in_scenario' : 'awaiting_experience', isGuided(r) ? await invitesFor(msg.phone) : 5, inviter?.id || null],
   );
   await query('delete from opt_outs where phone_hash=$1', [hash]);
+  if (msg.profileName) await query('update members set wa_name=$2 where phone_hash=$1', [hash, String(msg.profileName).slice(0, 120)]);
   const m = await one('select * from members where phone_hash=$1', [hash]);
   await logEvent(m.id, 'R', 'relance_start');
   await query(`insert into relance_events (relance_id, kind, source) values ($1,'start',$2)`, [r.id, inviter ? String(inviterCode).toUpperCase() : null]).catch(() => {});

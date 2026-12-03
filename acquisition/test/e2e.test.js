@@ -1163,7 +1163,7 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   // WhatsApp : la page a noté le prénom ; le message suffit
   await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Michel`, { method: 'POST' });
   const P = '33600999555';
-  await say(P, "Bonjour LEMO, c'est Michel. Je souhaite tester la démo LEMO pour Autoroute Test.");
+  await say(P, "Bonjour LEMO, c'est Michel. Je souhaite tester la démo LEMO pour Autoroute Test.", { profileName: 'Michel Dupont' });
   const outs = async () => (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(P)])).map((x) => x.body);
   let o = await outs();
   assert.equal(o[0], "Bonjour Michel, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé une démo.");
@@ -1196,5 +1196,6 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   // CRM : une carte par compte, avec les personnes
   const list = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
   assert.match(list, /Autoroute Test[\s\S]*2 terminées[\s\S]*Michel[\s\S]*Démo terminée/);
+  assert.match(list, /Michel <span[^>]*>· Michel Dupont<\/span>/, 'nom du profil WhatsApp');
   assert.doesNotMatch(await fetch(`${base}/prospection?f=all`, { headers: { cookie } }).then((x) => x.text()), /Michel/, 'pas en Prospection');
 });

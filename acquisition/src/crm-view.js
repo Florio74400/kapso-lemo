@@ -868,6 +868,8 @@ const LIST_CSS = `<style>
   .pr{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.pr .sn{display:block;grid-column:1/-1;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.pr .dt{grid-row:1;grid-column:2;text-align:right}.pr .st{grid-column:1}
   .pr.sel .det{display:block;grid-column:1/-1;padding-top:4px}.pr.sel .det .hd,.pr.sel .det>.src{display:none}.pr.sel .sn{-webkit-line-clamp:unset;display:none}}
 </style>`;
+// Nom WhatsApp affiché seulement s'il apporte quelque chose (différent du prénom saisi).
+const waName = (m) => m.wa_name && m.wa_name.trim().toLowerCase() !== String(m.first_name || '').trim().toLowerCase();
 function prospectRow(m) {
   const r = m.report || {};
   const k = prospectState(m);
@@ -878,6 +880,7 @@ function prospectRow(m) {
   const done = camp ? camp.responses.filter((x) => x.state === 'done') : [];
   const snippet = m.opted_out_at ? 'A écrit STOP' : m.wants_contact_at && !m.contacted_at ? 'Demande à être recontacté' : stoppedAt(m) && !m.experience ? stoppedAt(m) : m.experience || 'Démo en cours, pas encore de récit';
   const detail = `<div class="hd"><b>${esc(m.first_name || 'Sans prénom')}</b>${pill(k)}</div>
+    ${waName(m) ? `<div style="font-size:14px;margin-top:2px">WhatsApp : <strong>${esc(m.wa_name)}</strong></div>` : ''}
     <div class="src" style="color:var(--mute);font-size:12.5px;margin-top:4px">${esc(ago(m.updated_at))} · ${source}${m.phone ? ` · ${esc(phoneFmt(m.phone))}` : ''}</div>
     ${m.opted_out_at ? '<p style="margin-top:14px">A écrit STOP : réponses supprimées, ne plus contacter.</p>' : ''}
     ${m.wants_contact_at && !m.opted_out_at ? `<p style="margin-top:14px;background:#FDEBD8;color:#A4480B;border-radius:10px;padding:8px 12px;font-weight:600">Demande à être recontacté (${esc(ago(m.wants_contact_at))})</p>` : ''}
@@ -889,7 +892,7 @@ function prospectRow(m) {
     ${camp ? `<div class="lbl">Sa campagne · ${esc(camp.title)} · ${done.length} retour${done.length > 1 ? 's' : ''}</div><p>« ${esc(camp.question)} »</p>${done.map((x, i) => `<p style="margin-top:6px;font-size:13.5px"><strong>Retour ${i + 1} :</strong> ${lemoLines(x.analysis).map((l) => `${esc(l.label)} : ${esc(l.text)}`).join(' · ')}</p>`).join('')}` : ''}
     ${wa ? `<div class="act"><a class="wa" href="${esc(wa)}" target="_blank" rel="noopener" data-contacted="${esc(m.id)}">${icon('chat', 16)} Écrire sur WhatsApp</a></div>` : ''}`;
   return `<div class="pr" data-row>
-    <div><div class="nm">${esc(m.first_name || 'Sans prénom')}</div><div class="src">${source}</div></div>
+    <div><div class="nm">${esc(m.first_name || 'Sans prénom')}${waName(m) ? ` <span style="font-weight:400;color:var(--mute)">· ${esc(m.wa_name)}</span>` : ''}</div><div class="src">${source}</div></div>
     <div class="st">${pill(k)}</div>
     <div class="sn">${esc(snippet)}</div>
     <div class="dt">${esc(ago(m.updated_at))}</div>
@@ -993,7 +996,7 @@ function guidedCard(rows, base) {
     const m = { first_name: x.member_name, state: x.member_state, report: x.report, opted_out_at: x.member_opted_out };
     const wa = x.member_phone && !x.member_opted_out ? `https://wa.me/${x.member_phone}?text=${encodeURIComponent(defaultMessage(m))}` : null;
     return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px">
-      <div style="min-width:0"><div style="font-weight:600">${esc(x.member_name || 'Sans prénom')}${x.member_wants_contact ? ' <span style="color:#A4480B;font-size:12px">· veut être recontacté</span>' : ''}</div>
+      <div style="min-width:0"><div style="font-weight:600">${esc(x.member_name || 'Sans prénom')}${x.member_wa_name && x.member_wa_name !== x.member_name ? ` <span style="font-weight:400;color:var(--mute)">· ${esc(x.member_wa_name)}</span>` : ''}${x.member_wants_contact ? ' <span style="color:#A4480B;font-size:12px">· veut être recontacté</span>' : ''}</div>
       <div class="meta" style="color:var(--mute);font-size:12.5px">${esc(GUIDED_STATE(x))} · ${esc(ago(x.member_updated_at))}${x.member_contacted ? ' · contacté' : ''}</div></div>
       ${wa ? `<a class="ghost small" href="${esc(wa)}" target="_blank" rel="noopener" data-contacted="${esc(x.member_id)}">${icon('chat', 14)} Écrire</a>` : ''}</div>`;
   };

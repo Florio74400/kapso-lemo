@@ -139,6 +139,8 @@ const isGeneric = async (m) => Boolean(m?.relance_id && relances.isGuided(await 
 
 async function route(msg) {
   const hash = phoneHash(msg.phone);
+  // Nom du profil WhatsApp : tenu à jour sur la fiche (prénom et nom, le plus souvent).
+  if (msg.profileName) query('update members set wa_name=$2 where phone_hash=$1 and wa_name is distinct from $2', [hash, String(msg.profileName).slice(0, 120)]).catch(() => {});
   const text = (msg.body || '').trim();
 
   // 0. Outil d'acquisition.
