@@ -1204,6 +1204,25 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   // Message d'arrivée « Je souhaite laisser un avis sur … » : reconnu, même démo
   await say('33600999559', "Bonjour LEMO, c'est Zia. Je souhaite laisser un avis sur Autoroute Test.");
   assert.equal((await one('select r.code from members m join relances r on r.id=m.relance_id where m.phone_hash=$1', [phoneHash('33600999559')])).code, 'AUTORO');
+  // Mode avis : deux portes (noter en 1 clic / dicter), pas de relance, un seul message « avis prêt »
+  await post('/relances/guided', { org: 'Magasin Test', pain: 'Avoir plus d’avis Google après le passage en magasin.', moment_question: 'Imaginez : vous sortez du magasin et scannez le QR code « Laissez-nous un avis ».', objective: 'x', last_question: 'y ?', example_story: 'z', quick_answer: 'Super conseil, un peu d’attente en caisse.', outro: 'Fin du test.', cta_text: 'Merci ! Notez-nous en 1 clic :', cta_label: 'Noter sur Google', cta_url: `${base}/avis-demo`, review_mode: 'on', action: 'save' });
+  const rv = await one(`select * from relances where org='Magasin Test'`);
+  assert.equal(rv.review_mode, true);
+  const V = '33600999560';
+  await fetch(`${base}/i/evt?k=continue&r=${rv.code}&n=Rev`, { method: 'POST' });
+  await say(V, "Bonjour LEMO, c'est Rev. Je souhaite laisser un avis sur Magasin Test.");
+  let v = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(V)])).map((x) => x.body);
+  assert.equal(v.length, 3, 'trois messages : accueil + mise en situation, noter en 1 clic, dicter');
+  assert.match(v[0], /Je vous ai préparé une démo\.\n\nImaginez : vous sortez du magasin/);
+  assert.match(v[1], /^Merci ! Notez-nous en 1 clic :\n\[Noter sur Google\] .*\/avis-demo$/);
+  assert.match(v[2], /^Envie d’en dire plus \? Dictez votre avis en vocal/);
+  await say(V, 'euh du coup le vendeur était super, il m’a bien conseillé, par contre un peu d’attente en caisse');
+  v = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(V)])).map((x) => x.body);
+  assert.doesNotMatch(v.join('\n'), /dernière question|Voici votre avis, mis au propre/);
+  const iReady = v.findIndex((b) => b.startsWith('Votre avis est prêt. Touchez le bouton'));
+  assert.ok(iReady > 0 && /\[Publier mon avis\] \S+\/avis\/\S+$/.test(v[iReady]), 'un seul message avec le bouton');
+  assert.ok(v[iReady + 1].startsWith('_Voici un petit extrait de ce que pourrait recevoir Magasin Test'));
+  assert.equal(v.at(-1), 'Fin du test.');
   // « Réponse rapide » : réponse type, synthèse directe, fin
   const Q = '33600999557';
   await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Rapide`, { method: 'POST' });

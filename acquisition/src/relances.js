@@ -166,6 +166,7 @@ export async function saveGuided(input, id = null, { fill = false } = {}) {
     cta_label: clean(input.cta_label, 20) || null,
     cta_url: /^https?:\/\//i.test(clean(input.cta_url, 500)) ? clean(input.cta_url, 500) : null,
     cta_echo: input.cta_echo === 'on' || input.cta_echo === true || input.cta_echo === 'true',
+    review_mode: input.review_mode === 'on' || input.review_mode === true || input.review_mode === 'true',
     outro: clean(input.outro, 1500) || null,
   };
   if (!f.org || !f.pain) throw new Error('Indiquez l’entreprise et le contexte : qui on veut intégrer, et pourquoi.');
@@ -258,12 +259,20 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     "Elle se fait en deux temps : vous la vivez vous-même, puis vous la faites vivre à votre public. Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter.",
     r.moment_question,
   ];
+  // Mode avis : deux portes. Noter en 1 clic (lien Google direct), ou dicter son avis (LEMO le met au propre).
+  if (isGuided(r) && !r.generic && r.review_mode) {
+    lines.splice(0, lines.length,
+      `Bonjour${firstWord(m.first_name) ? ` ${firstWord(m.first_name)}` : ''}, je suis LEMO, le moteur d'analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé une démo.\n\n${r.moment_question}`,
+      { text: r.cta_text || 'Merci ! Votre avis aide d’autres clients à choisir. Notez-nous en 1 clic :', cta: { text: String(r.cta_label || 'Noter sur Google').slice(0, 20), url: r.cta_url || `${config.publicUrl}/avis-demo` } },
+      'Envie d’en dire plus ? Dictez votre avis en vocal : je le mets au propre pour vous.\n\n_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._');
+  }
   // Relance guidée avec réponse type : un bouton « Réponse rapide » sous la question d'ouverture.
   const quick = isGuided(r) && !r.generic && r.quick_answer;
   for (const [i, line] of lines.entries()) {
     if (i) await pause(PAUSE_MS);
     const last = i === lines.length - 1;
-    if (quick && last) await reply(msg.phone, `${line}\n_Pressé ? Touchez « Réponse rapide » : LEMO répond pour vous._`, { buttons: [{ id: 'quick_answer', title: 'Réponse rapide' }] });
+    if (typeof line === 'object') await reply(msg.phone, line.text, { cta: line.cta });
+    else if (quick && last) await reply(msg.phone, `${line}\n_Pressé ? Touchez « Réponse rapide » : LEMO répond pour vous._`, { buttons: [{ id: 'quick_answer', title: 'Réponse rapide' }] });
     else await reply(msg.phone, line);
   }
   return 'relance_welcome';

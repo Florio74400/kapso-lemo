@@ -993,6 +993,7 @@ export function guidedFormView({ company, r = {}, error = '', note = '', todo, b
     ${f('quick_answer', '5. Réponse rapide (bouton pour les pressés)', 'Réponse type de 7 à 8 lignes, envoyée quand la personne touche « Réponse rapide » : la synthèse suit directement, sans relance. Vide = pas de bouton.', true, 6)}
     ${f('outro', '6. « Voilà aussi ce qu’on peut faire »', 'Envoyé après la synthèse : c’est la fin du test.', true, 5)}
     <div class="gsep">Bouton côté client (facultatif)</div>
+    <div class="field"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="review_mode" ${r.review_mode ? 'checked' : ''} style="width:auto"> Mode avis Google : deux portes dès l’arrivée</label><p class="help">Noter en 1 clic (le bouton ci-dessous), ou dicter son avis en vocal : LEMO le met au propre, un bouton le copie et ouvre Google. La question d’ouverture sert alors de mise en situation.</p></div>
     <p class="help" style="margin-top:0">Envoyé à toutes les personnes juste après leur réponse, avant la synthèse. Ex. un avis Google : le lien « demander des avis » de la fiche Google du magasin.</p>
     ${f('cta_text', 'Message', 'Ex. « Merci ! Votre expérience peut aider d’autres sportifs : partagez-la sur Google, cela prend 30 secondes. »', true, 3)}
     ${f('cta_label', 'Texte du bouton (20 caractères maximum)', 'Ex. « Laisser un avis »', false)}

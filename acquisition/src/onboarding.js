@@ -133,6 +133,12 @@ export async function receiveExperience(msg, member) {
     return completeDemo(msg, { ...member, experience: guide.quick, followup: null }, '', relance, { skipped: true });
   }
   if (guide && (await offDemo(msg, text, relance.moment_question))) return 'onboarding_off_demo';
+  // Mode avis : pas de relance, l'avis est mis au propre tout de suite.
+  if (guide?.review) {
+    react(msg, '👍');
+    await query(`update members set experience=$2, followup=null, state='awaiting_blindspot', updated_at=now() where id=$1`, [member.id, text]);
+    return completeDemo(msg, { ...member, experience: text, followup: null }, '', relance, { skipped: true });
+  }
   react(msg, '👍'); // premier récit : un pouce
   if (guide) {
     // Démo générique : pas de relance si le récit couvre déjà l'objectif du patron ; sinon, une dernière question annoncée.
@@ -194,7 +200,8 @@ export function guideOf(r) {
     recipient: r.org,
     outro: r.outro || null,
     quick: r.quick_answer || null,
-    cta: r.cta_url ? { text: r.cta_text || 'Merci ! Si vous le souhaitez, partagez votre expérience : cela ne prend que 30 secondes.', label: String(r.cta_label || 'Donner mon avis').slice(0, 20), url: r.cta_url, echo: Boolean(r.cta_echo) } : null,
+    review: Boolean(r.review_mode),
+    cta: r.cta_url || r.review_mode ? { text: r.cta_text || 'Merci ! Si vous le souhaitez, partagez votre expérience : cela ne prend que 30 secondes.', label: String(r.cta_label || 'Donner mon avis').slice(0, 20), url: r.cta_url || `${config.publicUrl}/avis-demo`, echo: Boolean(r.cta_echo) } : null,
   };
 }
 const VOICE_TIP = '_Conseil : le vocal est le plus simple et le plus rapide._';
@@ -226,7 +233,14 @@ async function completeDemo(msg, member, answer, relance, { skipped = false } = 
   if (guide?.cta) {
     const own = [member.experience, answer].filter(Boolean).join(' ').trim();
     let url = guide.cta.url;
-    if (guide.cta.echo && !thin && own) {
+    if (guide.review && own) {
+      // Mode avis : un seul message, le bouton copie l'avis mis au propre et ouvre Google.
+      const review = (await cleanReview({ text: own }).catch(() => null))?.review?.trim() || own;
+      const token = crypto.randomBytes(9).toString('base64url');
+      await query('update members set review_text=$2, review_token=$3 where id=$1', [member.id, review, token]);
+      await reply(msg.phone, 'Votre avis est prêt. Touchez le bouton : il est copié et la page Google du magasin s’ouvre. Choisissez vos étoiles, collez, publiez.', { cta: { text: 'Publier mon avis', url: `${config.publicUrl}/avis/${token}` } });
+      await pause(PAUSE_MS * 2);
+    } else if (guide.cta.echo && !thin && own) {
       // L'avis mis au propre (ses mots, rien de changé sur le fond), puis un bouton qui le copie et ouvre la page Google.
       const review = (await cleanReview({ text: own }).catch(() => null))?.review?.trim() || own;
       const token = crypto.randomBytes(9).toString('base64url');
@@ -237,8 +251,10 @@ async function completeDemo(msg, member, answer, relance, { skipped = false } = 
       await reply(msg.phone, review);
       await pause(PAUSE_MS);
     }
-    await reply(msg.phone, guide.cta.text, { cta: { text: guide.cta.label, url } });
-    await pause(PAUSE_MS * 2);
+    if (!guide.review) {
+      await reply(msg.phone, guide.cta.text, { cta: { text: guide.cta.label, url } });
+      await pause(PAUSE_MS * 2);
+    }
   }
   const report = await experienceReport({ experience: member.experience, followup: member.followup || '', answer, firstName: member.first_name, thin, sector: member.sector, relance: guide ? null : relance, fixedExample: guide?.example || null, objective: guide?.objective || null });
   if (thin && guide?.example) report.example = guide.example;
