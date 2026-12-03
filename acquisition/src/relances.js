@@ -77,8 +77,8 @@ export const relanceText = (r, inviter = null, prenom = '') => `${fillPrenom(r.w
 const NAME_RE = /c['’]est\s+([A-Za-zÀ-ÿ' -]{2,30}?)\s*[.!,(]/i;
 // Message prérempli de la démo générique, sans code : « Bonjour LEMO, c'est X. Je souhaite tester l'analyse émotionnelle. »
 // … ou, pour une relance guidée : « Je souhaite tester la démo LEMO pour ATMB. »
-export const GENERIC_OPTIN_RE = /souhaite tester (?:l['’]analyse [ée]motionnelle|la d[ée]mo LEMO)/i;
-const ORG_RE = /la d[ée]mo LEMO pour (.+?)[.!]?\s*$/i;
+export const GENERIC_OPTIN_RE = /souhaite (?:tester (?:l['’]analyse [ée]motionnelle|la d[ée]mo LEMO)|laisser un avis)/i;
+const ORG_RE = /(?:la d[ée]mo LEMO pour|laisser un avis sur) (.+?)[.!]?\s*$/i;
 export const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 30);
 // Retrouve l'invitant d'après le prénom saisi sur la page dans les 6 dernières heures (sinon : lien principal, sans invitant).
 // La démo (générique ou guidée) est retrouvée par le prénom noté par la page, sinon par le nom du compte dans le message.

@@ -1190,12 +1190,20 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   await say(C, 'Trajet du matin vers Genève, gros bouchon à Annemasse sans aucune alerte avant de partir, quarante minutes perdues et une réunion ratée, j’aurais aimé être prévenu.');
   await say(C, 'Non, jamais prévenu.');
   const c = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(C)])).map((x) => x.body);
-  const iCopy = c.indexOf('Pour gagner du temps, voici votre message, prêt à copier (appui long sur le message suivant) :');
-  assert.ok(iCopy > 0, 'message à copier annoncé');
+  const iCopy = c.indexOf('Voici votre avis, mis au propre : ce sont vos mots, rien n’a changé sur le fond.');
+  assert.ok(iCopy > 0, 'avis mis au propre annoncé');
   assert.equal(c[iCopy + 1], 'Trajet du matin vers Genève, gros bouchon à Annemasse sans aucune alerte avant de partir, quarante minutes perdues et une réunion ratée, j’aurais aimé être prévenu. Non, jamais prévenu.');
-  assert.match(c[iCopy + 2], /^Merci ! Partagez votre expérience sur Google\.\n\[Laisser un avis\] .*\/avis-demo$/);
+  const avisUrl = c[iCopy + 2].match(/\[Laisser un avis\] (\S+)$/)[1];
+  assert.match(c[iCopy + 2], /^Merci ! Partagez votre expérience sur Google\./);
   assert.ok(c[iCopy + 3].startsWith('_Voici un petit extrait de ce que pourrait recevoir Autoroute Test'), 'puis la synthèse');
+  const avisPage = await fetch(`${base}/avis/${avisUrl.split('/avis/')[1]}`).then((x) => x.text());
+  assert.match(avisPage, /Copier mon avis et ouvrir Google/);
+  assert.match(avisPage, /quarante minutes perdues/);
+  assert.ok(avisPage.includes(`${base}/avis-demo`), 'puis la page Google du magasin');
   assert.match(await fetch(`${base}/avis-demo`).then((x) => x.text()), /aucun avis n’est publié/);
+  // Message d'arrivée « Je souhaite laisser un avis sur … » : reconnu, même démo
+  await say('33600999559', "Bonjour LEMO, c'est Zia. Je souhaite laisser un avis sur Autoroute Test.");
+  assert.equal((await one('select r.code from members m join relances r on r.id=m.relance_id where m.phone_hash=$1', [phoneHash('33600999559')])).code, 'AUTORO');
   // « Réponse rapide » : réponse type, synthèse directe, fin
   const Q = '33600999557';
   await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Rapide`, { method: 'POST' });

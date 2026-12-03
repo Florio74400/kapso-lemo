@@ -428,6 +428,22 @@ ${GROUNDING}`,
   );
 }
 
+// Avis client mis au propre : mêmes mots, même fond, même ton. Corrige seulement la forme (orthographe, ponctuation, tics de l'oral).
+const CleanReview = z.object({ review: z.string().describe("L'avis mis au propre, à la première personne.") });
+export async function cleanReview({ text }) {
+  if (llmMode() === 'simulated') {
+    const t = String(text || '').trim().replace(/\s+/g, ' ');
+    return { review: t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}${/[.!?…]$/.test(t) ? '' : '.'}` : '' };
+  }
+  return structured(
+    CleanReview,
+    `Tu mets au propre l'avis qu'un client va publier lui-même sur Google, à partir de ce qu'il a écrit ou dicté.
+Règles strictes : garde ses mots, son ton, son avis et tous ses éléments, positifs comme négatifs. N'ajoute rien, n'invente rien, n'enjolive rien, ne retire aucune critique, ne mets aucune note.
+Corrige seulement la forme : orthographe, ponctuation, majuscules, répétitions et tics de l'oral (« euh », « du coup »…), phrases cassées par la dictée. Première personne. Pas d'emoji, pas de tiret long (—) ni moyen (–).`,
+    `<avis_brut>${text}</avis_brut>`,
+  );
+}
+
 // Démo générique : la réponse de la personne joue-t-elle le jeu, demande-t-elle un contact, ou sort-elle de la démo ?
 const DemoAnswerKind = z.object({
   kind: z.enum(['answer', 'contact', 'off_topic']).describe("answer : elle répond, même très court ou vague (« tout ok », « bof », un avis, un détail). contact : elle demande à joindre quelqu'un (coordonnées, numéro, e-mail, rendez-vous, parler à un humain). off_topic : elle sort de la démo (question sur LEMO, le prix ou le fonctionnement, demande sans rapport, message incompréhensible, provocation)."),

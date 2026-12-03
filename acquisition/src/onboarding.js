@@ -9,7 +9,7 @@ import { reply, recordInbound, phoneHash, keepTyping, react, smileyFor } from '.
 import { notifyNewFeedback } from './notify.js';
 import { sendEnding } from './campaigns.js';
 import { relanceEnding } from './relances.js';
-import { blindSpotQuestion, demoAnswerKind, experienceReport, genericProbe } from './llm.js';
+import { blindSpotQuestion, demoAnswerKind, experienceReport, genericProbe, cleanReview } from './llm.js';
 
 export const INVITES_PER_MEMBER = 5;
 const PAUSE_MS = Number(process.env.ONBOARDING_PAUSE_MS ?? 900); // rythme entre les messages, comme une vraie conversation
@@ -225,13 +225,19 @@ async function completeDemo(msg, member, answer, relance, { skipped = false } = 
   // Côté client d'abord : le bouton de fin (ex. avis Google), proposé à tout le monde, avec en option son propre message à copier.
   if (guide?.cta) {
     const own = [member.experience, answer].filter(Boolean).join(' ').trim();
+    let url = guide.cta.url;
     if (guide.cta.echo && !thin && own) {
-      await reply(msg.phone, 'Pour gagner du temps, voici votre message, prêt à copier (appui long sur le message suivant) :');
+      // L'avis mis au propre (ses mots, rien de changé sur le fond), puis un bouton qui le copie et ouvre la page Google.
+      const review = (await cleanReview({ text: own }).catch(() => null))?.review?.trim() || own;
+      const token = crypto.randomBytes(9).toString('base64url');
+      await query('update members set review_text=$2, review_token=$3 where id=$1', [member.id, review, token]);
+      url = `${config.publicUrl}/avis/${token}`;
+      await reply(msg.phone, 'Voici votre avis, mis au propre : ce sont vos mots, rien n’a changé sur le fond.');
       await pause(PAUSE_MS);
-      await reply(msg.phone, own);
+      await reply(msg.phone, review);
       await pause(PAUSE_MS);
     }
-    await reply(msg.phone, guide.cta.text, { cta: { text: guide.cta.label, url: guide.cta.url } });
+    await reply(msg.phone, guide.cta.text, { cta: { text: guide.cta.label, url } });
     await pause(PAUSE_MS * 2);
   }
   const report = await experienceReport({ experience: member.experience, followup: member.followup || '', answer, firstName: member.first_name, thin, sector: member.sector, relance: guide ? null : relance, fixedExample: guide?.example || null, objective: guide?.objective || null });

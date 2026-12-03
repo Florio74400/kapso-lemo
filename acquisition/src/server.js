@@ -9,6 +9,7 @@ import { handleInbound, createCollection, waLink, phoneHash, drainQueues } from 
 import { buildReport } from './report.js';
 import { startJobs } from './jobs.js';
 import * as V from './views.js';
+const { esc } = V;
 import { invitePage } from './invite-page.js';
 import { prospectionView, unlimitedView, guidedFormView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
 const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/LEMO
@@ -163,6 +164,22 @@ export function createApp() {
     req.params = { code: MAIN_INVITE_CODE, inviter: u.invite_code };
     req.ogPath = `/${req.originalUrl.split('?')[0].replace(/^\//, '')}`;
     return serveRelance(req, res);
+  });
+  // Avis mis au propre : un geste copie le texte et ouvre la page Google du magasin (Google ne permet pas de pré-remplir).
+  app.get('/avis/:token', async (req, res) => {
+    const m = await one(`select m.review_text, r.cta_url from members m join relances r on r.id=m.relance_id where m.review_token=$1`, [String(req.params.token)]);
+    if (!m?.review_text) return res.status(404).send('Ce lien n’est plus valable.');
+    const url = /^https?:\/\//i.test(m.cta_url || '') ? m.cta_url : `${config.publicUrl}/avis-demo`;
+    res.send(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Votre avis</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;background:#fff;color:#1A1A1A;padding:24px 18px;box-sizing:border-box}main{max-width:440px;margin:0 auto}h1{font-size:20px;margin:6px 0 4px}p{color:#555;line-height:1.5;font-size:15px}.box{border:1px solid #E9E9EC;border-radius:14px;padding:14px;font-size:16px;line-height:1.5;white-space:pre-wrap;margin:14px 0}button,a.b{display:block;width:100%;box-sizing:border-box;text-align:center;border:0;border-radius:12px;padding:15px;font-size:16px;font-weight:600;cursor:pointer;text-decoration:none}button{background:#1A1A1A;color:#fff}a.b{background:#fff;color:#1A1A1A;border:1px solid #E9E9EC;margin-top:10px}.ok{color:#1E8A63;font-size:14px;text-align:center;min-height:20px;margin-top:8px}</style>
+<main><h1>Votre avis est prêt</h1><p>Touchez le bouton : votre avis est copié et la page Google du magasin s’ouvre. Choisissez vos étoiles, collez le texte (appui long, « Coller »), puis publiez.</p>
+<div class="box" id="t">${esc(m.review_text)}</div>
+<button id="go" type="button">Copier mon avis et ouvrir Google</button><div class="ok" id="ok"></div>
+<a class="b" href="${esc(url)}">Ouvrir Google sans copier</a></main>
+<script>(function(){var t=document.getElementById('t').textContent,u=${JSON.stringify(url)};
+document.getElementById('go').addEventListener('click',function(){var done=function(){document.getElementById('ok').textContent='Avis copié';setTimeout(function(){location.href=u},450)};
+if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){fallback();done()})}else{fallback();done()}
+function fallback(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(e){}document.body.removeChild(a)}});})();</script></html>`);
   });
   // Démo : ce que serait la page d'avis Google du magasin (aucun avis n'est publié).
   app.get('/avis-demo', (_req, res) => res.send(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avis Google · démo LEMO</title>
