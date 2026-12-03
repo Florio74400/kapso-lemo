@@ -1023,6 +1023,9 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   assert.ok(root.includes(`og:url" content="${base}/"`));
   assert.match(pros, /<div class="lbl">Son moment<\/div><p>Ce matin, réunion tendue/);
   assert.match(pros, /invité par Margot Durand/);
+  const mNote = await one(`select id from members where invited_by is not null order by created_at limit 1`);
+  assert.equal((await fetch(`${base}/early-adopters/${mNote.id}/note`, { method: 'POST', headers: { cookie: ck, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ note: 'Envoyé par Igor, directeur d’hôtel à Megève' }) })).status, 204);
+  assert.match(await fetch(`${base}/prospection?f=all`, { headers: { cookie: ck } }).then((x) => x.text()), /Infos ajoutées par Florio[\s\S]*Envoyé par Igor, directeur d’hôtel à Megève/);
   assert.match(pros, /Démo pas terminée · S’est arrêté\(e\) après l’accueil/);
   assert.ok(pros.includes(encodeURIComponent('J’ai vu que vous aviez commencé la démo sur WhatsApp.\n\nAuriez-vous, vous ou vos équipes, une quinzaine de minutes')), 'message de relance prérempli');
   assert.match(pros, /Demande à être recontacté \(/);

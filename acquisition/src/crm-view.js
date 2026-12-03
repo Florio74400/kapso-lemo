@@ -882,6 +882,11 @@ function prospectRow(m) {
   const detail = `<div class="hd"><b>${esc(m.first_name || 'Sans prénom')}</b>${pill(k)}</div>
     ${waName(m) ? `<div style="font-size:14px;margin-top:2px">WhatsApp : <strong>${esc(m.wa_name)}</strong></div>` : ''}
     <div class="src" style="color:var(--mute);font-size:12.5px;margin-top:4px">${esc(ago(m.updated_at))} · ${source}${m.phone ? ` · ${esc(phoneFmt(m.phone))}` : ''}</div>
+    <form class="note-f" data-note="${esc(m.id)}" style="margin-top:14px;background:#F6F6F8;border-radius:12px;padding:10px 12px">
+      <div class="lbl" style="margin:0 0 6px">Infos ajoutées par Florio${m.founder_note_at ? ` · ${esc(ago(m.founder_note_at))}` : ''}</div>
+      <textarea name="note" rows="3" placeholder="Qui vous l’a envoyé, son entreprise, son environnement, pourquoi c’est intéressant…" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:#fff;resize:vertical">${esc(m.founder_note || '')}</textarea>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="ghost small" type="submit">Enregistrer</button><span class="note-ok" style="font-size:12.5px;color:var(--mute)"></span></div>
+    </form>
     ${m.opted_out_at ? '<p style="margin-top:14px">A écrit STOP : réponses supprimées, ne plus contacter.</p>' : ''}
     ${m.wants_contact_at && !m.opted_out_at ? `<p style="margin-top:14px;background:#FDEBD8;color:#A4480B;border-radius:10px;padding:8px 12px;font-weight:600">Demande à être recontacté (${esc(ago(m.wants_contact_at))})</p>` : ''}
     ${stoppedAt(m) ? `<p style="margin-top:14px;background:#FFF3C4;color:#7A5D00;border-radius:10px;padding:8px 12px;font-weight:600">Démo pas terminée · ${esc(stoppedAt(m))} (${esc(ago(m.updated_at))})</p>` : ''}
@@ -892,7 +897,7 @@ function prospectRow(m) {
     ${camp ? `<div class="lbl">Sa campagne · ${esc(camp.title)} · ${done.length} retour${done.length > 1 ? 's' : ''}</div><p>« ${esc(camp.question)} »</p>${done.map((x, i) => `<p style="margin-top:6px;font-size:13.5px"><strong>Retour ${i + 1} :</strong> ${lemoLines(x.analysis).map((l) => `${esc(l.label)} : ${esc(l.text)}`).join(' · ')}</p>`).join('')}` : ''}
     ${wa ? `<div class="act"><a class="wa" href="${esc(wa)}" target="_blank" rel="noopener" data-contacted="${esc(m.id)}">${icon('chat', 16)} Écrire sur WhatsApp</a></div>` : ''}`;
   return `<div class="pr" data-row>
-    <div><div class="nm">${esc(m.first_name || 'Sans prénom')}${waName(m) ? ` <span style="font-weight:400;color:var(--mute)">· ${esc(m.wa_name)}</span>` : ''}</div><div class="src">${source}</div></div>
+    <div><div class="nm">${esc(m.first_name || 'Sans prénom')}${waName(m) ? ` <span style="font-weight:400;color:var(--mute)">· ${esc(m.wa_name)}</span>` : ''}</div><div class="src">${source}${m.founder_note ? ' · note de Florio' : ''}</div></div>
     <div class="st">${pill(k)}</div>
     <div class="sn">${esc(snippet)}</div>
     <div class="dt">${esc(ago(m.updated_at))}</div>
@@ -905,7 +910,14 @@ const LIST_SCRIPT = `(function(){
     if(window.innerWidth<=900){r._open=!r._open;r.classList.toggle('sel',r._open);return}
     panel.innerHTML=r.querySelector('.det').innerHTML;bind(panel)}
   function bind(root){root.querySelectorAll('[data-contacted]').forEach(function(a){a.addEventListener('click',function(e){e.stopPropagation();fetch('/early-adopters/'+a.getAttribute('data-contacted')+'/contacted',{method:'POST'})})})}
-  rows.forEach(function(r){r.addEventListener('click',function(e){if(e.target.closest('a'))return;pick(r)})});
+  rows.forEach(function(r){r.addEventListener('click',function(e){if(e.target.closest('a,form'))return;pick(r)})});
+  // Infos ajoutées par Florio : enregistrées sans recharger la page (fiche de la liste et panneau à jour).
+  document.addEventListener('submit',function(e){var f=e.target.closest('form[data-note]');if(!f)return;e.preventDefault();
+    var id=f.getAttribute('data-note'),v=f.querySelector('textarea').value,ok=f.querySelector('.note-ok');ok.textContent='Enregistrement…';
+    fetch('/early-adopters/'+id+'/note',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'note='+encodeURIComponent(v)}).then(function(r){
+      if(!r.ok)throw 0;ok.textContent='Enregistré';
+      document.querySelectorAll('form[data-note="'+id+'"] textarea').forEach(function(t){t.value=v;t.textContent=v});
+    }).catch(function(){ok.textContent='Échec, réessayez'})});
   bind(document);
   if(rows[0]&&window.innerWidth>900)pick(rows[0]);
   document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Lien copié'},function(){prompt('Lien',u)})})});

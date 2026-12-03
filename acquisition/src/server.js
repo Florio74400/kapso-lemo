@@ -430,6 +430,11 @@ export function createApp() {
     await query('update members set invites_total=least(100, invites_total+$2) where id::text=$1', [req.params.id, add]);
     res.redirect(303, /\/(prospection|$)/.test(new URL(req.get('referer') || 'http://x/prospection').pathname) ? req.get('referer') : '/prospection?f=all');
   });
+  app.post('/early-adopters/:id/note', auth, async (req, res) => {
+    const note = String(req.body.note || '').trim().slice(0, 4000) || null;
+    await query('update members set founder_note=$2, founder_note_at=now() where id::text=$1', [req.params.id, note]);
+    res.sendStatus(204);
+  });
   app.post('/early-adopters/:id/contacted', auth, async (req, res) => {
     await query('update members set contacted_at=now() where id::text=$1 and opted_out_at is null', [req.params.id]);
     res.sendStatus(204);
