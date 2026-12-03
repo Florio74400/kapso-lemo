@@ -162,6 +162,10 @@ export async function saveGuided(input, id = null, { fill = false } = {}) {
     last_question: clean(input.last_question, 300) || null,
     example_story: clean(input.example_story, 800) || null,
     quick_answer: clean(input.quick_answer, 1500) || null,
+    cta_text: clean(input.cta_text, 900) || null,
+    cta_label: clean(input.cta_label, 20) || null,
+    cta_url: /^https?:\/\//i.test(clean(input.cta_url, 500)) ? clean(input.cta_url, 500) : null,
+    cta_echo: input.cta_echo === 'on' || input.cta_echo === true || input.cta_echo === 'true',
     outro: clean(input.outro, 1500) || null,
   };
   if (!f.org || !f.pain) throw new Error('Indiquez l’entreprise et le contexte : qui on veut intégrer, et pourquoi.');

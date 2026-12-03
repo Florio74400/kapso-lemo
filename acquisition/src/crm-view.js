@@ -992,6 +992,12 @@ export function guidedFormView({ company, r = {}, error = '', note = '', todo, b
     ${f('example_story', '4. Situation type (si les réponses sont trop courtes)', 'Racontée à la première personne : un moment agréable, un irritant, une conséquence.')}
     ${f('quick_answer', '5. Réponse rapide (bouton pour les pressés)', 'Réponse type de 7 à 8 lignes, envoyée quand la personne touche « Réponse rapide » : la synthèse suit directement, sans relance. Vide = pas de bouton.', true, 6)}
     ${f('outro', '6. « Voilà aussi ce qu’on peut faire »', 'Envoyé après la synthèse : c’est la fin du test.', true, 5)}
+    <div class="gsep">Bouton côté client (facultatif)</div>
+    <p class="help" style="margin-top:0">Envoyé à toutes les personnes juste après leur réponse, avant la synthèse. Ex. un avis Google : le lien « demander des avis » de la fiche Google du magasin.</p>
+    ${f('cta_text', 'Message', 'Ex. « Merci ! Votre expérience peut aider d’autres sportifs : partagez-la sur Google, cela prend 30 secondes. »', true, 3)}
+    ${f('cta_label', 'Texte du bouton (20 caractères maximum)', 'Ex. « Laisser un avis »', false)}
+    ${f('cta_url', 'Lien du bouton', 'Lien commençant par https://. Pour une démo : ' + esc(base) + '/avis-demo', false)}
+    <div class="field"><label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="cta_echo" ${r.cta_echo ? 'checked' : ''} style="width:auto"> Renvoyer à la personne son propre message, prêt à copier-coller</label></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="wa" type="submit" name="action" value="save">Enregistrer</button><a class="ghost small" href="/relances">Annuler</a></div>
   </form>`;
   return shell({ company, active: 'relances', todo, title: r.org || 'Nouvelle démo', body, script: CARD_SCRIPT });

@@ -1181,6 +1181,21 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   const iOutro = o.indexOf('Voilà aussi ce qu’on peut faire : alerter vos usagers.');
   assert.ok(iOutro > 0, '« voilà aussi ce qu’on peut faire »');
   assert.equal(iOutro, o.length - 1, 'fin du test : pas de boutons après « voilà aussi ce qu’on peut faire »');
+  // Bouton côté client (avis Google) : à tout le monde, son message à copier, puis le bouton, avant la synthèse
+  const rc = await one('select * from relances where id=$1', [r.id]);
+  await post(`/relances/${r.id}/guided`, { org: rc.org, first_name: rc.first_name, pain: rc.pain, moment_question: rc.moment_question, objective: rc.objective, last_question: rc.last_question, example_story: rc.example_story, quick_answer: rc.quick_answer, outro: rc.outro, cta_text: 'Merci ! Partagez votre expérience sur Google.', cta_label: 'Laisser un avis', cta_url: `${base}/avis-demo`, cta_echo: 'on', action: 'save' });
+  const C = '33600999558';
+  await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Avis`, { method: 'POST' });
+  await say(C, "Bonjour LEMO, c'est Avis. Je souhaite tester la démo LEMO pour Autoroute Test.");
+  await say(C, 'Trajet du matin vers Genève, gros bouchon à Annemasse sans aucune alerte avant de partir, quarante minutes perdues et une réunion ratée, j’aurais aimé être prévenu.');
+  await say(C, 'Non, jamais prévenu.');
+  const c = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(C)])).map((x) => x.body);
+  const iCopy = c.indexOf('Pour gagner du temps, voici votre message, prêt à copier (appui long sur le message suivant) :');
+  assert.ok(iCopy > 0, 'message à copier annoncé');
+  assert.equal(c[iCopy + 1], 'Trajet du matin vers Genève, gros bouchon à Annemasse sans aucune alerte avant de partir, quarante minutes perdues et une réunion ratée, j’aurais aimé être prévenu. Non, jamais prévenu.');
+  assert.match(c[iCopy + 2], /^Merci ! Partagez votre expérience sur Google\.\n\[Laisser un avis\] .*\/avis-demo$/);
+  assert.ok(c[iCopy + 3].startsWith('_Voici un petit extrait de ce que pourrait recevoir Autoroute Test'), 'puis la synthèse');
+  assert.match(await fetch(`${base}/avis-demo`).then((x) => x.text()), /aucun avis n’est publié/);
   // « Réponse rapide » : réponse type, synthèse directe, fin
   const Q = '33600999557';
   await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Rapide`, { method: 'POST' });
@@ -1198,7 +1213,7 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   assert.equal((await one('select r.code from members m join relances r on r.id=m.relance_id where m.phone_hash=$1', [phoneHash('33600999556')])).code, 'AUTORO');
   // CRM : une carte par compte, avec les personnes
   const list = await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text());
-  assert.match(list, /Autoroute Test[\s\S]*2 terminées[\s\S]*Michel[\s\S]*Démo terminée/);
+  assert.match(list, /Autoroute Test[\s\S]*3 terminées[\s\S]*Michel[\s\S]*Démo terminée/);
   assert.match(list, /Michel <span[^>]*>· Michel Dupont<\/span>/, 'nom du profil WhatsApp');
   assert.doesNotMatch(await fetch(`${base}/prospection?f=all`, { headers: { cookie } }).then((x) => x.text()), /Michel/, 'pas en Prospection');
 });

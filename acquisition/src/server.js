@@ -164,6 +164,10 @@ export function createApp() {
     req.ogPath = `/${req.originalUrl.split('?')[0].replace(/^\//, '')}`;
     return serveRelance(req, res);
   });
+  // Démo : ce que serait la page d'avis Google du magasin (aucun avis n'est publié).
+  app.get('/avis-demo', (_req, res) => res.send(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avis Google · démo LEMO</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;background:#fff;color:#1A1A1A;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box}main{max-width:380px;text-align:center}.st{font-size:40px;letter-spacing:6px;color:#F5B400}h1{font-size:20px;margin:14px 0 8px}p{color:#555;line-height:1.5;font-size:15px}.box{border:1px solid #E9E9EC;border-radius:12px;padding:12px;text-align:left;color:#999;margin-top:14px;min-height:70px}</style>
+<main><div class="st">★★★★★</div><h1>Ici s’ouvrirait la page d’avis Google du magasin</h1><p>Dans le vrai parcours, ce bouton ouvre directement la fiche Google du magasin, prête à noter : la personne choisit ses étoiles, colle son message, publie. Deux gestes.</p><div class="box">Collez votre message ici…</div><p style="font-size:13px;margin-top:18px">Démo LEMO : aucun avis n’est publié.</p></main></html>`));
   app.get(['/r/:code', '/r/:code/:inviter'], (req, res) => serveRelance(req, res));
   async function serveRelance(req, res) {
     const r = await one('select id, code, first_name, org, draft, generic, mode, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);

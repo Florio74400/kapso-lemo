@@ -194,6 +194,7 @@ export function guideOf(r) {
     recipient: r.org,
     outro: r.outro || null,
     quick: r.quick_answer || null,
+    cta: r.cta_url ? { text: r.cta_text || 'Merci ! Si vous le souhaitez, partagez votre expérience : cela ne prend que 30 secondes.', label: String(r.cta_label || 'Donner mon avis').slice(0, 20), url: r.cta_url, echo: Boolean(r.cta_echo) } : null,
   };
 }
 const VOICE_TIP = '_Conseil : le vocal est le plus simple et le plus rapide._';
@@ -221,6 +222,18 @@ export async function receiveBlindspot(msg, member) {
 async function completeDemo(msg, member, answer, relance, { skipped = false } = {}) {
   const guide = guideOf(relance);
   let thin = !skipped && words(member.experience) + words(answer) < THIN_WORDS;
+  // Côté client d'abord : le bouton de fin (ex. avis Google), proposé à tout le monde, avec en option son propre message à copier.
+  if (guide?.cta) {
+    const own = [member.experience, answer].filter(Boolean).join(' ').trim();
+    if (guide.cta.echo && !thin && own) {
+      await reply(msg.phone, 'Pour gagner du temps, voici votre message, prêt à copier (appui long sur le message suivant) :');
+      await pause(PAUSE_MS);
+      await reply(msg.phone, own);
+      await pause(PAUSE_MS);
+    }
+    await reply(msg.phone, guide.cta.text, { cta: { text: guide.cta.label, url: guide.cta.url } });
+    await pause(PAUSE_MS * 2);
+  }
   const report = await experienceReport({ experience: member.experience, followup: member.followup || '', answer, firstName: member.first_name, thin, sector: member.sector, relance: guide ? null : relance, fixedExample: guide?.example || null, objective: guide?.objective || null });
   if (thin && guide?.example) report.example = guide.example;
   if (guide) { report.compact = true; report.recipient = guide.recipient; }
