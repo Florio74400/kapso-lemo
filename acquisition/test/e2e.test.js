@@ -945,10 +945,9 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   // 2. Invitations : lien personnel, page au prénom de Margot
   await say(G, 'Inviter 3 personnes', { buttonId: 'gen_invite' });
   const share = await lastOut(G);
-  assert.match(share, /3 personnes pourront vivre la même expérience/);
+  assert.match(share, /^Voici votre lien personnel, valable pour 3 personnes :\n\S+\/r\/LEMO\/[A-Z0-9]{6}\n\nTouchez le bouton, choisissez-les et ajoutez votre petit mot\./);
   const shareText = decodeURIComponent(share.match(/text=(.*)$/)[1]);
-  assert.match(shareText, /^Je viens de tester LEMO[\s\S]*en entreprise[\s\S]*Envie d’essayer \?[\s\S]*_Réponses confidentielles, traitées dans le respect du RGPD\._$/);
-  assert.doesNotMatch(shareText, /\b(tu|vous|te|votre)\b/i, 'ni tu ni vous');
+  assert.match(shareText, /^\S+\/r\/LEMO\/[A-Z0-9]{6}$/, 'uniquement le lien, pas de texte tout prêt');
   assert.ok(share.includes(encodeURIComponent(`/r/LEMO/${m.invite_code}`)) || share.includes(encodeURIComponent(`/r/LEMO/`)), 'lien personnel');
   await query(`update relances set code='LEMO' where code='GENTST'`);
   const invPage = await fetch(`${base}/r/LEMO/${m.invite_code}`, { headers: UA }).then((x) => x.text());
@@ -971,7 +970,7 @@ test('démo générique (prospection) : « Florio vous invite », fin à deux ch
   for (const p of ['33600888001', '33600888002', '33600888003', '33600888004', '33600888005']) await say(p, `Hey LEMO, je souhaite tester (LEMO TEAMRD)`);
   assert.equal((await one(`select count(*)::int as n from members where invited_by=(select id from members where invite_code='TEAMRD')`)).n, 5, 'pas de limite pour l’équipe');
   await say('33600888000', 'Inviter 3 personnes', { buttonId: 'gen_invite' });
-  assert.match(await lastOut('33600888000'), /^Voici votre lien personnel, sans limite d’invitations\./);
+  assert.match(await lastOut('33600888000'), /^Voici votre lien personnel, sans limite d’invitations :\n\S+\/r\/LEMO\/TEAMRD\n/);
   // Message sans code : l'invitant est retrouvé grâce au prénom saisi sur la page
   await fetch(`${base}/i/evt?k=continue&r=LEMO&i=TEAMRD&n=Pa%C3%BCl`, { method: 'POST' });
   await say('33600888010', "Bonjour LEMO, c'est Paül. Je souhaite tester l'analyse émotionnelle.");

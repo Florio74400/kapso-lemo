@@ -65,9 +65,10 @@ const CONTACT_RE = /coordonn|contact|num[ée]ro|t[ée]l[ée]phone|appeler|joindr
 // Message transféré par la personne : ni « tu » ni « vous », un angle entreprise, et une mention de confidentialité.
 // Démo guidée : la démo générique (restaurant) ou une relance « guidée » préparée pour un compte.
 export const isGuided = (r) => Boolean(r && (r.generic || r.mode === 'guided'));
-export const genericShareText = (code, r = null) => (r && !r.generic && r.org
-  ? `Je viens de tester une démo de LEMO préparée pour ${r.org} : l’analyse émotionnelle en temps réel, directement sur WhatsApp. Envie d’essayer ? Ça prend deux minutes : ${config.publicUrl}/r/${r.code}/${code}\n\n_Réponses confidentielles, traitées dans le respect du RGPD._`
-  : `Je viens de tester LEMO, l’analyse émotionnelle en temps réel sur WhatsApp. En le testant, j’ai pensé à l’intérêt que ça pourrait avoir en entreprise, pour la relation client comme pour les équipes. Envie d’essayer ? Ça prend deux minutes : ${config.publicUrl}/r/LEMO/${code}\n\n_Réponses confidentielles, traitées dans le respect du RGPD._`);
+// Partage : uniquement le lien (l'aperçu fait le travail), la personne ajoute son propre mot. Un texte tout prêt
+// faisait « message automatique » et inquiétait (arnaque ?).
+export const shareLink = (code, r = null) => `${config.publicUrl}/r/${r && !r.generic && r.code ? r.code : 'LEMO'}/${code}`;
+export const genericShareText = (code, r = null) => shareLink(code, r);
 
 export const RELANCE_RE = /\((?:[Rr]elance\s+)?([A-Z0-9]{4,6})(?:\s+([A-Z0-9]{6}))?\)/; // (CODE) ou (CODE INVITEUR)
 // Message prérempli. « {prenom} » est remplacé par le prénom saisi sur la page ; sans prénom, la mention disparaît.
@@ -632,7 +633,7 @@ export async function genericChoice(msg, member, choice) {
     const { n } = await one('select count(*)::int as n from members where invited_by=$1', [member.id]);
     const rel = await one('select code, org, generic from relances where id=$1', [member.relance_id]);
     if (await isTeam(member.phone)) {
-      await reply(msg.phone, 'Voici votre lien personnel, sans limite d’invitations. Touchez le bouton, choisissez les personnes, le message est prêt.',
+      await reply(msg.phone, `Voici votre lien personnel, sans limite d’invitations :\n${shareLink(member.invite_code, rel)}\n\nTouchez le bouton, choisissez les personnes et ajoutez votre petit mot.`,
         { cta: { text: 'Partager le lien', url: `https://wa.me/?text=${encodeURIComponent(genericShareText(member.invite_code, rel))}` } });
       return 'generic_invite';
     }
@@ -643,7 +644,7 @@ export async function genericChoice(msg, member, choice) {
     }
     await reply(
       msg.phone,
-      `Voici votre lien personnel : ${left} personne${left > 1 ? 's' : ''} pourront vivre la même expérience que vous. Touchez le bouton, choisissez-les, le message est prêt.`,
+      `Voici votre lien personnel, valable pour ${left} personne${left > 1 ? 's' : ''} :\n${shareLink(member.invite_code, rel)}\n\nTouchez le bouton, choisissez-les et ajoutez votre petit mot.`,
       { cta: { text: 'Partager le lien', url: `https://wa.me/?text=${encodeURIComponent(genericShareText(member.invite_code, rel))}`, footer: `${left} invitation${left > 1 ? 's' : ''} restante${left > 1 ? 's' : ''}` } },
     );
     return 'generic_invite';
