@@ -1233,7 +1233,7 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   await say(T, 'Je teste les produits Montagne lors du séminaire interne et valide mon engagement afin de partager mes retours aux ingénieurs sur ce canal.', { profileName: 'Testeur Un' });
   assert.equal(await lastOut(T), 'Bien reçu ! Vous pouvez dès maintenant partager vos observations sur les produits Montagne.');
   await say(T, 'Le serrage glisse dans la descente.');
-  assert.equal(await lastOut(T), 'Merci, votre retour a bien été reçu ! 😊 Merci de confirmer quel produit vous utilisez.');
+  assert.equal(await lastOut(T), 'x', 'accusé de réception = champ 6 de la relance');
   const nOut = (await query(`select count(*)::int as n from messages where phone_hash=$1 and direction='out'`, [phoneHash(T)]))[0].n;
   await say(T, 'All Season SS28', { buttonId: 'prod_2' });
   assert.equal((await query(`select count(*)::int as n from messages where phone_hash=$1 and direction='out'`, [phoneHash(T)]))[0].n, nOut, 'pas de réponse après le choix');

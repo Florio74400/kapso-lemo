@@ -179,7 +179,8 @@ async function productFeedback(msg, member, relance) {
   answers.push({ when: new Date().toISOString(), answer: content, product: null });
   await query(`update members set scenario_answers=$2, updated_at=now() where id=$1`, [member.id, JSON.stringify(answers)]);
   if (!products.length) return 'feedback_saved';
-  await reply(msg.phone, 'Merci, votre retour a bien été reçu ! 😊 Merci de confirmer quel produit vous utilisez.', { list: { button: 'Choisir le produit', rows: products } });
+  // Accusé de réception : le champ « outro » de la relance s'il est rempli (ex. rappel « nous ne répondons pas ici »).
+  await reply(msg.phone, relance.outro || 'Merci, votre retour a bien été reçu ! 🙂\nMerci de confirmer quel produit vous utilisez.', { list: { button: 'Choisir le produit', rows: products } });
   return 'feedback_saved';
 }
 
