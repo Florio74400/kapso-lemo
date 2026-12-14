@@ -83,6 +83,12 @@ const FEEDBACK_ORG_RE = /je teste les produits ([^\s,.]+)/i;
 const ORG_RE = /(?:la d[ée]mo LEMO pour|laisser un avis sur) (.+?)[.!]?\s*$/i;
 export const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 30);
 // Retrouve l'invitant d'après le prénom saisi sur la page dans les 6 dernières heures (sinon : lien principal, sans invitant).
+// Message d'arrivée personnalisé (ex. texte d'engagement des testeurs), reconnu tel quel (casse et ponctuation finale ignorées).
+export async function customOptIn(text) {
+  return one(`select code from relances where mode='guided' and not draft and wa_message is not null
+    and lower(regexp_replace(trim(wa_message), '[.!\\s]+$', '')) = lower(regexp_replace(trim($1), '[.!\\s]+$', ''))
+    order by created_at desc limit 1`, [String(text || '')]);
+}
 // La démo (générique ou guidée) est retrouvée par le prénom noté par la page, sinon par le nom du compte dans le message.
 export async function genericOptIn(msg) {
   const body = String(msg.body || '');
@@ -92,7 +98,7 @@ export async function genericOptIn(msg) {
   let r = p?.relance_id ? await one('select code from relances where id=$1 and not draft', [p.relance_id]) : null;
   const org = (body.match(ORG_RE) || body.match(FEEDBACK_ORG_RE))?.[1]?.trim();
   // Message d'arrivée personnalisé (ex. texte d'engagement des testeurs) : reconnu tel quel.
-  if (!r) r = await one(`select code from relances where mode='guided' and not draft and wa_message is not null and lower(trim(wa_message))=lower(trim($1)) order by created_at desc limit 1`, [body]);
+  if (!r) r = await customOptIn(body);
   if (!r && org) r = await one(`select code from relances where mode='guided' and not draft and (lower(org)=lower($1) or lower(org) like lower($1) || ' %') order by (lower(org)=lower($1)) desc, created_at desc limit 1`, [org]);
   if (!r) r = await one('select code from relances where generic and not draft order by created_at limit 1');
   if (!r) return null;

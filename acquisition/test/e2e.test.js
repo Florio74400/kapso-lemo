@@ -1229,6 +1229,11 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   assert.equal(rf.products.length, 2);
   const fbPage = await fetch(`${base}/r/${rf.code}`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } }).then((x) => x.text());
   assert.match(fbPage, /"text":"Je teste les produits Montagne lors du séminaire interne[^"]*","nocode":true/);
+  // Message d'engagement libre (sans « Je teste les produits »), reconnu tel quel, même sans point final
+  await query(`update relances set wa_message='Je participe au test interne des produits Montagne et m’engage à partager mes retours' where id=$1`, [rf.id]);
+  await say('33600999562', 'Je participe au test interne des produits Montagne et m’engage à partager mes retours.');
+  assert.equal(await lastOut('33600999562'), 'Bien reçu ! Vous pouvez dès maintenant partager vos observations sur les produits Montagne.');
+  await query(`update relances set wa_message='Je teste les produits Montagne lors du séminaire interne et valide mon engagement afin de partager mes retours aux ingénieurs sur ce canal.' where id=$1`, [rf.id]);
   const T = '33600999561';
   await say(T, 'Je teste les produits Montagne lors du séminaire interne et valide mon engagement afin de partager mes retours aux ingénieurs sur ce canal.', { profileName: 'Testeur Un' });
   assert.equal(await lastOut(T), 'Bien reçu ! Vous pouvez dès maintenant partager vos observations sur les produits Montagne.');

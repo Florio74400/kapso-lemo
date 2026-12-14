@@ -152,7 +152,7 @@ async function route(msg) {
   // Relance : lien préparé par le fondateur pour un compte (« … (relance ABC123) »)
   const relanceMatch = text.match(relances.RELANCE_RE);
   if (relanceMatch && (/relance/i.test(relanceMatch[0]) || (await relances.relanceExists(relanceMatch[1])))) return relances.welcomeRelance(msg, relanceMatch[1], relanceMatch[2]);
-  if (!relanceMatch && relances.GENERIC_OPTIN_RE.test(text)) {
+  if (!relanceMatch && (relances.GENERIC_OPTIN_RE.test(text) || (await relances.customOptIn(text)))) {
     const started = await relances.genericOptIn(msg);
     if (started) return started;
   }
