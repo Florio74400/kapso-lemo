@@ -173,13 +173,12 @@ async function productFeedback(msg, member, relance) {
     // Le produit choisi range tous les retours encore sans produit. Pas de message en retour.
     const next = answers.map((a) => (a.product ? a : { ...a, product: chosen.title }));
     await query(`update members set scenario_answers=$2, updated_at=now() where id=$1`, [member.id, JSON.stringify(next)]);
-    react(msg, '👍');
     return 'feedback_product';
   }
   const content = spoken(msg) || (msg.kind === 'other' ? '(photo ou fichier)' : msg.body) || '(message)';
   answers.push({ when: new Date().toISOString(), answer: content, product: null });
   await query(`update members set scenario_answers=$2, updated_at=now() where id=$1`, [member.id, JSON.stringify(answers)]);
-  if (!products.length) { react(msg, '👍'); return 'feedback_saved'; }
+  if (!products.length) return 'feedback_saved';
   await reply(msg.phone, 'Merci, votre retour a bien été reçu ! 😊 Merci de confirmer quel produit vous utilisez.', { list: { button: 'Choisir le produit', rows: products } });
   return 'feedback_saved';
 }
