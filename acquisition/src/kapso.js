@@ -109,12 +109,12 @@ export async function sendImage(to, link, caption) {
 }
 
 // Marque le message comme lu et affiche « en train d'écrire » (disparaît à l'envoi de la réponse ou après ~25 s).
-export async function showTyping(messageId) {
+export async function showTyping(messageId, { typing = true } = {}) {
   if (!kapsoLive() || !messageId) return { simulated: true };
   const res = await fetch(`${config.kapsoBaseUrl}/${config.kapsoPhoneNumberId}/messages`, {
     method: 'POST',
     headers: { 'X-API-Key': config.kapsoApiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: messageId, typing_indicator: { type: 'text' } }),
+    body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: messageId, ...(typing ? { typing_indicator: { type: 'text' } } : {}) }),
   });
   if (!res.ok) throw new Error(`Kapso ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return res.json();

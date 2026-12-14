@@ -132,6 +132,8 @@ function acknowledge(msg) {
   if (!msg.waMessageId) return;
   const text = msg.kind === 'audio' ? msg.transcript : msg.body;
   if (msg.kind === 'text' && STOP_RE.test((text || '').trim())) return; // rien sur un désabonnement
+  // Choix d'un produit (retours testeurs) : lu, sans « en train d'écrire », puisque LEMO ne répond pas.
+  if (/^prod_/.test(msg.buttonId || '')) { showTyping(msg.waMessageId, { typing: false }).catch(() => {}); return; }
   showTyping(msg.waMessageId).catch((e) => console.error('[kapso] indicateur de saisie :', e.message));
 }
 
