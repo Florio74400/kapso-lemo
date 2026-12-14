@@ -1240,6 +1240,8 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   const fa = (await one('select scenario_answers from members where phone_hash=$1', [phoneHash(T)])).scenario_answers;
   assert.deepEqual(fa.map((a) => [a.product, a.answer]), [['All Season SS28', 'Le serrage glisse dans la descente.']]);
   assert.match(await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text()), /All Season SS28 :<\/strong> Le serrage glisse dans la descente\./);
+  const tp = await fetch(`${base}/tests-produits`, { headers: { cookie } }).then((x) => x.text());
+  assert.match(tp, /Montagne Test[\s\S]*Le parcours[\s\S]*Je teste les produits Montagne[\s\S]*All Season SS28 · 1[\s\S]*Le serrage glisse/);
   // « Réponse rapide » : réponse type, synthèse directe, fin
   const Q = '33600999557';
   await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Rapide`, { method: 'POST' });

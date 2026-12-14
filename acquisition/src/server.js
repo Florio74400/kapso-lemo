@@ -11,7 +11,7 @@ import { startJobs } from './jobs.js';
 import * as V from './views.js';
 const { esc } = V;
 import { invitePage } from './invite-page.js';
-import { prospectionView, unlimitedView, guidedFormView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
+import { prospectionView, unlimitedView, guidedFormView, testsView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
 const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/LEMO
 import { normName, saveGuided, listUnlimited, addUnlimited, removeUnlimited, saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
 import { costReport } from './costs.js';
@@ -568,6 +568,15 @@ function fallback(){var a=document.createElement('textarea');a.value=t;document.
       invites_per_member: INVITES_PER_MEMBER,
     };
     res.send(settingsView({ company: req.company, settings, saved: req.query.saved, todo }));
+  });
+  app.get('/tests-produits', auth, async (req, res) => {
+    const tests = await query(`select * from relances where mode='guided' and feedback_mode order by created_at desc`);
+    for (const t of tests) {
+      const ms = await query(`select coalesce(wa_name, first_name) as name, scenario_answers from members where relance_id=$1`, [t.id]);
+      t.testers = ms.length;
+      t.feedbacks = ms.flatMap((m) => (Array.isArray(m.scenario_answers) ? m.scenario_answers : []).map((a) => ({ ...a, name: m.name }))).sort((a, b) => String(b.when).localeCompare(String(a.when)));
+    }
+    res.send(testsView({ company: req.company, todo: await todoCount(), tests, base: config.publicUrl }));
   });
   app.get('/illimites', auth, async (req, res) => {
     res.send(unlimitedView({ company: req.company, todo: await todoCount(), people: await listUnlimited(), saved: req.query.saved, error: req.query.err ? 'Indiquez un prénom et un numéro valide.' : null }));

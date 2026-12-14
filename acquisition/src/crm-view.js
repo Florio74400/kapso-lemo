@@ -253,6 +253,7 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
     <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection <span class="count">${todo}</span></a>
     <a class="${active === 'relances' ? 'on' : ''}" href="/relances">${icon('target')} Relances</a>
     <a class="${active === 'unlimited' ? 'on' : ''}" href="/illimites">${icon('plus')} Illimités</a>
+    <a class="${active === 'tests' ? 'on' : ''}" href="/tests-produits">${icon('inbox')} Tests produits</a>
   </nav>
   <div class="group">Administration</div>
   <nav class="nav">
@@ -320,6 +321,56 @@ const SECTOR_LABEL = { client: 'Expérience client', collaborateurs: 'Collaborat
 
 // Prospection : du lien d'invitation aux retours de la campagne (option B).
 
+
+// ---------- Tests produits : l'architecture du parcours « retours produits » (trace pour la version plateforme) et les retours reçus ----------
+export function testsView({ company, todo, tests, base }) {
+  const step = (who, title, text, note = '') => `<div style="border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px 14px">
+      <div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)">${esc(who)}</div>
+      <div style="font-weight:600;margin-top:2px">${esc(title)}</div>
+      ${text ? `<div style="margin-top:8px;background:#F6F6F8;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.5;white-space:pre-wrap">${esc(text)}</div>` : ''}
+      ${note ? `<div style="margin-top:6px;font-size:12.5px;color:var(--mute)">${esc(note)}</div>` : ''}</div>`;
+  const arrow = '<div style="text-align:center;color:var(--mute);font-size:18px;line-height:1">↓</div>';
+  const one = (t) => {
+    const products = Array.isArray(t.products) ? t.products : [];
+    const link = `${base}/r/${t.code}`;
+    const byProduct = new Map();
+    for (const f of t.feedbacks) { const k = f.product || 'Produit à confirmer'; if (!byProduct.has(k)) byProduct.set(k, []); byProduct.get(k).push(f); }
+    return `<section class="card" style="margin-top:18px;max-width:760px">
+      <h2 style="font-size:18px;font-weight:600">${esc(t.org)}</h2>
+      <div class="linkbox" style="margin-top:10px"><code>${esc(link)}</code><button class="wa small" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier</button></div>
+      <div class="lbl" style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px">Le parcours</div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        ${step('Le participant', 'Scanne le QR code (ou ouvre le lien), puis envoie le message prêt', t.wa_message || '', 'La page ne demande pas de prénom. LEMO reconnaît ce texte mot pour mot et rattache la personne à ce test.')}
+        ${arrow}
+        ${step('LEMO envoie', 'Message de bienvenue', t.cta_text || '')}
+        ${arrow}
+        ${step('Le participant', 'Écrit, envoie une photo ou un vocal', '', 'Chaque message est enregistré comme un retour (le vocal est transcrit).')}
+        ${arrow}
+        ${step('LEMO envoie', 'Accusé de réception + liste des produits', `${t.outro || ''}\n\n[Choisir le produit ▾]\n${products.map((p) => `• ${p.title}${p.description ? ` (${p.description})` : ''}`).join('\n')}`, 'Envoyé après CHAQUE retour (option A). Liste WhatsApp : 10 produits maximum, nom de 24 caractères maximum.')}
+        ${arrow}
+        ${step('Le participant', 'Choisit le produit', '', 'Le choix range tous les retours encore sans produit sous ce produit (un produit = une campagne). LEMO ne répond rien : ni message, ni réaction, ni « en train d’écrire ».')}
+      </div>
+      <div class="lbl" style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px">Règles fixes</div>
+      <ul style="font-size:14px;line-height:1.6;padding-left:18px;color:#333">
+        <li>STOP à tout moment : plus aucun message, réponses supprimées.</li>
+        <li>WhatsApp : LEMO ne peut écrire que dans les 24 h qui suivent le dernier message du participant (ici, il répond toujours juste après un retour).</li>
+        <li>Pas de synthèse ni de fin de test : c’est un canal ouvert pendant toute la durée du test.</li>
+      </ul>
+      <details style="margin-top:12px"><summary style="cursor:pointer;font-size:13.5px;color:#555">Pour la version plateforme (Riad)</summary>
+        <ul style="font-size:13.5px;line-height:1.6;padding-left:18px;color:#333;margin-top:8px">
+          <li>Réglages d’un test (table <code>relances</code>, mode <code>guided</code>) : <code>feedback_mode</code>, <code>products</code> (JSON : id, title, description), <code>wa_message</code> (message d’engagement), <code>cta_text</code> (bienvenue), <code>outro</code> (accusé de réception).</li>
+          <li>Retours : <code>members.scenario_answers</code> = liste de { when, answer, product }.</li>
+          <li>Code : <code>onboarding.productFeedback</code> (retour, liste, choix), <code>relances.genericOptIn</code> (reconnaissance du message d’engagement), <code>conversation.acknowledge</code> (pas d’indicateur de saisie après un choix de produit), liste WhatsApp via <code>kapso.sendList</code> ; le choix revient comme <code>list_reply</code> avec l’id <code>prod_N</code>.</li>
+        </ul>
+      </details>
+      <div class="lbl" style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px">Retours reçus · ${t.feedbacks.length} retour${t.feedbacks.length > 1 ? 's' : ''}, ${t.testers} testeur${t.testers > 1 ? 's' : ''}</div>
+      ${t.feedbacks.length ? [...byProduct.entries()].map(([prod, list]) => `<div style="margin-top:10px"><div style="font-weight:600">${esc(prod)} · ${list.length}</div>${list.map((f) => `<div style="font-size:14px;line-height:1.5;margin-top:4px"><span style="color:var(--mute)">${esc(f.name || 'Testeur')} · ${esc(ago(f.when))} :</span> ${esc(f.answer)}</div>`).join('')}</div>`).join('') : '<p style="color:var(--mute)">Aucun retour pour l’instant.</p>'}
+    </section>`;
+  };
+  const body = `${CARD_CSS}<div class="head"><div><h1>Tests produits</h1><p class="sub">Les canaux de retours testeurs (ex. Simond) : le parcours tel qu’il tourne, et les retours rangés par produit.</p></div></div>
+  ${tests.length ? tests.map(one).join('') : '<p style="margin-top:20px;color:var(--mute)">Aucun test produits. Créez une démo dans Relances et cochez « Mode retours produits ».</p>'}`;
+  return shell({ company, active: 'tests', todo, title: 'Tests produits', body, script: CARD_SCRIPT });
+}
 
 // ---------- Illimités : qui peut inviter sans limite (les personnes invitées n'ont que 3 invitations) ----------
 export function unlimitedView({ company, todo, people, saved, error }) {
