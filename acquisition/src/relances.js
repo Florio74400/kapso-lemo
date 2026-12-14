@@ -78,7 +78,8 @@ export const relanceText = (r, inviter = null, prenom = '') => `${fillPrenom(r.w
 const NAME_RE = /c['’]est\s+([A-Za-zÀ-ÿ' -]{2,30}?)\s*[.!,(]/i;
 // Message prérempli de la démo générique, sans code : « Bonjour LEMO, c'est X. Je souhaite tester l'analyse émotionnelle. »
 // … ou, pour une relance guidée : « Je souhaite tester la démo LEMO pour ATMB. »
-export const GENERIC_OPTIN_RE = /souhaite (?:tester (?:l['’]analyse [ée]motionnelle|la d[ée]mo LEMO)|laisser un avis)/i;
+export const GENERIC_OPTIN_RE = /souhaite (?:tester (?:l['’]analyse [ée]motionnelle|la d[ée]mo LEMO)|laisser un avis)|je teste les produits \S+/i;
+const FEEDBACK_ORG_RE = /je teste les produits ([^\s,.]+)/i;
 const ORG_RE = /(?:la d[ée]mo LEMO pour|laisser un avis sur) (.+?)[.!]?\s*$/i;
 export const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 30);
 // Retrouve l'invitant d'après le prénom saisi sur la page dans les 6 dernières heures (sinon : lien principal, sans invitant).
@@ -89,8 +90,10 @@ export async function genericOptIn(msg) {
   const p = name ? await one(`select id, inviter_code, relance_id from pending_invites where name_norm=$1 and created_at > now() - interval '6 hours' order by created_at desc limit 1`, [name]) : null;
   if (p) await query('delete from pending_invites where id=$1', [p.id]);
   let r = p?.relance_id ? await one('select code from relances where id=$1 and not draft', [p.relance_id]) : null;
-  const org = body.match(ORG_RE)?.[1]?.trim();
-  if (!r && org) r = await one(`select code from relances where mode='guided' and not draft and lower(org)=lower($1) order by created_at desc limit 1`, [org]);
+  const org = (body.match(ORG_RE) || body.match(FEEDBACK_ORG_RE))?.[1]?.trim();
+  // Message d'arrivée personnalisé (ex. texte d'engagement des testeurs) : reconnu tel quel.
+  if (!r) r = await one(`select code from relances where mode='guided' and not draft and wa_message is not null and lower(trim(wa_message))=lower(trim($1)) order by created_at desc limit 1`, [body]);
+  if (!r && org) r = await one(`select code from relances where mode='guided' and not draft and (lower(org)=lower($1) or lower(org) like lower($1) || ' %') order by (lower(org)=lower($1)) desc, created_at desc limit 1`, [org]);
   if (!r) r = await one('select code from relances where generic and not draft order by created_at limit 1');
   if (!r) return null;
   return welcomeRelance(msg, r.code, p?.inviter_code || null);
@@ -163,11 +166,17 @@ export async function saveGuided(input, id = null, { fill = false } = {}) {
     last_question: clean(input.last_question, 300) || null,
     example_story: clean(input.example_story, 800) || null,
     quick_answer: clean(input.quick_answer, 1500) || null,
+    wa_message: clean(input.wa_message, 400) || null,
     cta_text: clean(input.cta_text, 900) || null,
     cta_label: clean(input.cta_label, 20) || null,
     cta_url: /^https?:\/\//i.test(clean(input.cta_url, 500)) ? clean(input.cta_url, 500) : null,
     cta_echo: input.cta_echo === 'on' || input.cta_echo === true || input.cta_echo === 'true',
     review_mode: input.review_mode === 'on' || input.review_mode === true || input.review_mode === 'true',
+    feedback_mode: input.feedback_mode === 'on' || input.feedback_mode === true || input.feedback_mode === 'true',
+    products: JSON.stringify(String(input.products || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 10).map((l, i) => {
+      const [title, description] = l.split('|').map((x) => x.trim());
+      return { id: `prod_${i + 1}`, title: title.slice(0, 24), description: (description || '').slice(0, 72) };
+    })),
     outro: clean(input.outro, 1500) || null,
   };
   if (!f.org || !f.pain) throw new Error('Indiquez l’entreprise et le contexte : qui on veut intégrer, et pourquoi.');
@@ -260,6 +269,11 @@ export async function welcomeRelance(msg, code, inviterCode = null) {
     "Elle se fait en deux temps : vous la vivez vous-même, puis vous la faites vivre à votre public. Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter.",
     r.moment_question,
   ];
+  // Retours produits : un seul message d'accueil, puis chaque retour reçoit la liste des produits.
+  if (r.mode === 'guided' && r.feedback_mode) {
+    await reply(msg.phone, r.cta_text || `Bien reçu ! Vous pouvez dès maintenant partager vos observations sur les produits ${r.org} : texte, photo ou vocal.`);
+    return 'relance_welcome';
+  }
   // Mode avis : deux portes. Noter en 1 clic (lien Google direct), ou dicter son avis (LEMO le met au propre).
   if (isGuided(r) && !r.generic && r.review_mode) {
     lines.splice(0, lines.length,

@@ -188,7 +188,7 @@ function fallback(){var a=document.createElement('textarea');a.value=t;document.
 <main><div class="st">★★★★★</div><h1>Ici s’ouvrirait la page d’avis Google du magasin</h1><p>Dans le vrai parcours, ce bouton ouvre directement la fiche Google du magasin, prête à noter : la personne choisit ses étoiles, colle son message, publie. Deux gestes.</p><div class="box">Collez votre message ici…</div><p style="font-size:13px;margin-top:18px">Démo LEMO : aucun avis n’est publié.</p></main></html>`));
   app.get(['/r/:code', '/r/:code/:inviter'], (req, res) => serveRelance(req, res));
   async function serveRelance(req, res) {
-    const r = await one('select id, code, first_name, org, draft, generic, mode, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
+    const r = await one('select id, code, first_name, org, draft, generic, mode, feedback_mode, landing_title, landing_lines, landing_button, wa_message from relances where code=$1', [String(req.params.code).toUpperCase()]);
     if (!r) return res.status(404).send('Ce lien de démo n’est plus valable.');
     if (r.draft) return res.status(404).send('Cette démo est en cours de préparation.');
     // Démo générique : « Florio vous invite à tester LEMO », ou le prénom de la personne dont c'est le lien (/r/LEMO/CODE).
@@ -205,6 +205,8 @@ function fallback(){var a=document.createElement('textarea');a.value=t;document.
       }
       r.preview_desc = 'Une invitation privée. Vivez la data émotionnelle en temps réel, en un message WhatsApp.';
       r.ask_name = true;
+      // Retours produits : pas de prénom demandé, le message d'engagement part tel quel.
+      if (r.feedback_mode) { r.ask_name = false; r.nocode = true; }
     }
     if (!isPreviewBot(req) && req.query.demo !== '1') {
       await query('update relances set opened_at=coalesce(opened_at, now()) where id=$1', [r.id]);

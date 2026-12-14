@@ -992,6 +992,10 @@ export function guidedFormView({ company, r = {}, error = '', note = '', todo, b
     ${f('example_story', '4. Situation type (si les réponses sont trop courtes)', 'Racontée à la première personne : un moment agréable, un irritant, une conséquence.')}
     ${f('quick_answer', '5. Réponse rapide (bouton pour les pressés)', 'Réponse type de 7 à 8 lignes, envoyée quand la personne touche « Réponse rapide » : la synthèse suit directement, sans relance. Vide = pas de bouton.', true, 6)}
     ${f('outro', '6. « Voilà aussi ce qu’on peut faire »', 'Envoyé après la synthèse : c’est la fin du test.', true, 5)}
+    <div class="gsep">Retours produits (testeurs)</div>
+    <div class="field"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="feedback_mode" ${r.feedback_mode ? 'checked' : ''} style="width:auto"> Mode retours produits : après chaque retour, la liste des produits</label><p class="help">Le message d’arrivée (texte d’engagement) part tel quel, puis « Bien reçu ! » (le champ Message ci-dessous, s’il est rempli). Chaque retour reçoit la liste ; le produit choisi range le retour, sans autre message.</p></div>
+    <div class="field"><label for="g_products">Produits (un par ligne, 10 au plus : nom court | description)</label><textarea id="g_products" name="products" rows="4" placeholder="Xplore Core SS28 | Bâtons Xplore Core">${esc((Array.isArray(r.products) ? r.products : []).map((p) => (p.description ? `${p.title} | ${p.description}` : p.title)).join('\n'))}</textarea><p class="help">Nom court : 24 caractères maximum (limite WhatsApp).</p></div>
+    ${f('wa_message', 'Message d’arrivée (texte d’engagement)', 'Ex. « Je teste les produits Simond lors du séminaire interne et valide mon engagement… ». Vide = message standard avec le prénom.', true, 3)}
     <div class="gsep">Bouton côté client (facultatif)</div>
     <div class="field"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="review_mode" ${r.review_mode ? 'checked' : ''} style="width:auto"> Mode avis Google : deux portes dès l’arrivée</label><p class="help">Noter en 1 clic (le bouton ci-dessous), ou dicter son avis en vocal : LEMO le met au propre, un bouton le copie et ouvre Google. La question d’ouverture sert alors de mise en situation.</p></div>
     <p class="help" style="margin-top:0">Envoyé à toutes les personnes juste après leur réponse, avant la synthèse. Ex. un avis Google : le lien « demander des avis » de la fiche Google du magasin.</p>
@@ -1005,7 +1009,7 @@ export function guidedFormView({ company, r = {}, error = '', note = '', todo, b
 }
 
 // Relance guidée : une carte par compte, avec chaque personne passée par la démo.
-const GUIDED_STATE = (m) => (m.member_opted_out ? 'A écrit STOP' : m.report ? 'Démo terminée' : m.member_state === 'awaiting_blindspot' ? 'Arrêt à la dernière question' : 'Arrêt après l’accueil');
+const GUIDED_STATE = (m) => (m.member_opted_out ? 'A écrit STOP' : m.feedback_mode ? `${(m.scenario_answers || []).length} retour${(m.scenario_answers || []).length > 1 ? 's' : ''}` : m.report ? 'Démo terminée' : m.member_state === 'awaiting_blindspot' ? 'Arrêt à la dernière question' : 'Arrêt après l’accueil');
 function guidedCard(rows, base) {
   const r = rows[0];
   const link = `${base}/r/${r.code}`;
@@ -1017,7 +1021,8 @@ function guidedCard(rows, base) {
     return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px">
       <div style="min-width:0"><div style="font-weight:600">${esc(x.member_name || 'Sans prénom')}${x.member_wa_name && x.member_wa_name !== x.member_name ? ` <span style="font-weight:400;color:var(--mute)">· ${esc(x.member_wa_name)}</span>` : ''}${x.member_wants_contact ? ' <span style="color:#A4480B;font-size:12px">· veut être recontacté</span>' : ''}</div>
       <div class="meta" style="color:var(--mute);font-size:12.5px">${esc(GUIDED_STATE(x))} · ${esc(ago(x.member_updated_at))}${x.member_contacted ? ' · contacté' : ''}</div></div>
-      ${wa ? `<a class="ghost small" href="${esc(wa)}" target="_blank" rel="noopener" data-contacted="${esc(x.member_id)}">${icon('chat', 14)} Écrire</a>` : ''}</div>`;
+      ${wa ? `<a class="ghost small" href="${esc(wa)}" target="_blank" rel="noopener" data-contacted="${esc(x.member_id)}">${icon('chat', 14)} Écrire</a>` : ''}</div>
+      ${r.feedback_mode && Array.isArray(x.scenario_answers) && x.scenario_answers.length ? `<div style="display:flex;flex-direction:column;gap:6px">${x.scenario_answers.map((a) => `<div style="font-size:13.5px;line-height:1.45"><strong>${esc(a.product || 'Produit à confirmer')} :</strong> ${esc(a.answer)}</div>`).join('')}</div>` : ''}`;
   };
   const last = people.find((x) => x.report);
   return `<article class="pc">

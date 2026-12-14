@@ -1222,6 +1222,24 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   assert.ok(iReady > 0 && /\[Publier mon avis\] \S+\/avis\/\S+$/.test(v[iReady]), 'un seul message avec le bouton');
   assert.ok(v[iReady + 1].startsWith('_Voici un petit extrait de ce que pourrait recevoir Magasin Test'));
   assert.equal(v.at(-1), 'Fin du test.');
+  // Retours produits : message d'engagement tel quel, « Bien reçu ! », puis la liste après chaque retour ; le choix range sans répondre
+  await post('/relances/guided', { org: 'Montagne Test', pain: 'Testeurs produits pendant un séminaire.', moment_question: 'x', objective: 'x', last_question: 'x ?', example_story: 'x', quick_answer: 'x', outro: 'x', feedback_mode: 'on', products: 'Xplore Core SS28 | Bâtons Xplore Core\nAll Season SS28 | Bâtons All Season', wa_message: 'Je teste les produits Montagne lors du séminaire interne et valide mon engagement afin de partager mes retours aux ingénieurs sur ce canal.', cta_text: 'Bien reçu ! Vous pouvez dès maintenant partager vos observations sur les produits Montagne.', action: 'save' });
+  const rf = await one(`select * from relances where org='Montagne Test'`);
+  assert.equal(rf.feedback_mode, true);
+  assert.equal(rf.products.length, 2);
+  const fbPage = await fetch(`${base}/r/${rf.code}`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } }).then((x) => x.text());
+  assert.match(fbPage, /"text":"Je teste les produits Montagne lors du séminaire interne[^"]*","nocode":true/);
+  const T = '33600999561';
+  await say(T, 'Je teste les produits Montagne lors du séminaire interne et valide mon engagement afin de partager mes retours aux ingénieurs sur ce canal.', { profileName: 'Testeur Un' });
+  assert.equal(await lastOut(T), 'Bien reçu ! Vous pouvez dès maintenant partager vos observations sur les produits Montagne.');
+  await say(T, 'Le serrage glisse dans la descente.');
+  assert.equal(await lastOut(T), 'Merci, votre retour a bien été reçu ! 😊 Merci de confirmer quel produit vous utilisez.');
+  const nOut = (await query(`select count(*)::int as n from messages where phone_hash=$1 and direction='out'`, [phoneHash(T)]))[0].n;
+  await say(T, 'All Season SS28', { buttonId: 'prod_2' });
+  assert.equal((await query(`select count(*)::int as n from messages where phone_hash=$1 and direction='out'`, [phoneHash(T)]))[0].n, nOut, 'pas de réponse après le choix');
+  const fa = (await one('select scenario_answers from members where phone_hash=$1', [phoneHash(T)])).scenario_answers;
+  assert.deepEqual(fa.map((a) => [a.product, a.answer]), [['All Season SS28', 'Le serrage glisse dans la descente.']]);
+  assert.match(await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text()), /All Season SS28 :<\/strong> Le serrage glisse dans la descente\./);
   // « Réponse rapide » : réponse type, synthèse directe, fin
   const Q = '33600999557';
   await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Rapide`, { method: 'POST' });
