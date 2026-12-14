@@ -251,9 +251,9 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   <div class="brand"><strong>Démo LEMO</strong><button type="button" class="reload" data-reload aria-label="Actualiser" title="Actualiser">${icon('refresh', 18)}</button></div>
   <nav class="nav">
     <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection <span class="count">${todo}</span></a>
-    <a class="${active === 'relances' ? 'on' : ''}" href="/relances">${icon('target')} Relances</a>
+    <a class="${active === 'tests' ? 'on' : ''}" href="/tests-produits">${icon('inbox')} Tests personnalisés</a>
     <a class="${active === 'unlimited' ? 'on' : ''}" href="/illimites">${icon('plus')} Illimités</a>
-    <a class="${active === 'tests' ? 'on' : ''}" href="/tests-produits">${icon('inbox')} Tests produits</a>
+    <a class="${active === 'relances' ? 'on' : ''}" href="/relances" style="opacity:.45" title="Ancienne version, gardée pour les anciens liens">${icon('target')} Relances (ancien)</a>
   </nav>
   <div class="group">Administration</div>
   <nav class="nav">
@@ -330,46 +330,88 @@ export function testsView({ company, todo, tests, base }) {
       ${text ? `<div style="margin-top:8px;background:#F6F6F8;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.5;white-space:pre-wrap">${esc(text)}</div>` : ''}
       ${note ? `<div style="margin-top:6px;font-size:12.5px;color:var(--mute)">${esc(note)}</div>` : ''}</div>`;
   const arrow = '<div style="text-align:center;color:var(--mute);font-size:18px;line-height:1">↓</div>';
-  const one = (t) => {
+  const lbl = (t) => `<div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px">${t}</div>`;
+  const STOP = '_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._';
+  const kind = (t) => (t.feedback_mode ? 'Retours produits' : t.review_mode ? 'Avis Google' : 'Démo personnalisée');
+  const parcours = (t) => {
     const products = Array.isArray(t.products) ? t.products : [];
+    const arrival = t.wa_message || `Bonjour LEMO, c’est {prénom}. Je souhaite tester la démo LEMO pour ${t.org}.`;
+    if (t.feedback_mode) return [
+      step('Le participant', 'Scanne le QR code (ou ouvre le lien), puis envoie le message prêt', arrival, 'La page ne demande pas de prénom. LEMO reconnaît ce texte mot pour mot et rattache la personne à ce test.'),
+      step('LEMO envoie', 'Message de bienvenue', t.cta_text || ''),
+      step('Le participant', 'Écrit, envoie une photo ou un vocal', '', 'Chaque message est enregistré comme un retour (le vocal est transcrit).'),
+      step('LEMO envoie', 'Accusé de réception + liste des produits', `${t.outro || ''}\n\n[Choisir le produit ▾]\n${products.map((p) => `• ${p.title}${p.description ? ` (${p.description})` : ''}`).join('\n')}`, 'Envoyé après CHAQUE retour. Liste WhatsApp : 10 produits maximum, nom de 24 caractères maximum.'),
+      step('Le participant', 'Choisit le produit', '', 'Le choix range les retours encore sans produit sous ce produit (un produit = une campagne). LEMO ne répond rien : ni message, ni réaction, ni « en train d’écrire ».'),
+    ];
+    const hello = 'Bonjour {prénom}, je suis LEMO, le moteur d’analyse émotionnelle en temps réel : avant, pendant et après chaque expérience. Je vous ai préparé une démo.';
+    const page = step('Le participant', 'Ouvre le lien, saisit son prénom, puis envoie le message prêt', arrival, `Page : « Florio vous a préparé une démo LEMO pour ${t.org}. »`);
+    const end = [
+      step('LEMO envoie', `Synthèse : « ce que pourrait recevoir ${t.org} »`, '', 'Vu par LEMO (ressenti, bascule, angle mort, citation), comparé à la réponse probable d’une enquête à J+4.'),
+      step('LEMO envoie', 'Fin du test : « voilà aussi ce qu’on peut faire »', t.outro || ''),
+    ];
+    if (t.review_mode) return [
+      page,
+      step('LEMO envoie', 'Accueil et mise en situation', `${hello}\n\n${t.moment_question || ''}`),
+      step('LEMO envoie', 'Porte 1 : noter en 1 clic', `${t.cta_text || ''}\n[${t.cta_label || 'Noter sur Google'}] ${t.cta_url || ''}`),
+      step('LEMO envoie', 'Porte 2 : dicter son avis', `Envie d’en dire plus ? Dictez votre avis en vocal : je le mets au propre pour vous.\n\n${STOP}${t.quick_answer ? '\n[Réponse rapide]' : ''}`),
+      step('Le participant', 'Dicte son avis (ou touche « Réponse rapide »)', t.quick_answer ? `Réponse rapide : ${t.quick_answer}` : ''),
+      step('LEMO envoie', 'Avis prêt', 'Votre avis est prêt. Touchez le bouton : il est copié et la page Google du magasin s’ouvre. Choisissez vos étoiles, collez, publiez.\n[Publier mon avis]', 'Avis mis au propre par l’IA (forme seulement, mêmes mots), page « Copier mon avis et ouvrir Google ».'),
+      ...end,
+    ];
+    return [
+      page,
+      step('LEMO envoie', 'Accueil', hello),
+      step('LEMO envoie', 'Question d’ouverture', `${t.moment_question || ''}\n\n${STOP}${t.quick_answer ? '\n_Pressé ? Touchez « Réponse rapide » : LEMO répond pour vous._\n[Réponse rapide]' : ''}`),
+      step('Le participant', 'Raconte (texte ou vocal), ou touche « Réponse rapide »', t.quick_answer ? `Réponse rapide : ${t.quick_answer}` : ''),
+      step('LEMO envoie', 'Dernière question, seulement si le récit ne couvre pas l’objectif', `Merci ! Il me manque quelques détails pour que vous viviez pleinement la démo.\n\n[phrase de l’IA] Une dernière question : ${t.last_question || ''}`, `Objectif : ${t.objective || ''}`),
+      ...(t.cta_url ? [step('LEMO envoie', 'Bouton côté client', `${t.cta_text || ''}\n[${t.cta_label || 'Donner mon avis'}] ${t.cta_url}`)] : []),
+      ...end,
+    ];
+  };
+  const results = (t) => {
+    const ms = t.members || [];
+    if (t.feedback_mode) {
+      const fbs = ms.flatMap((m) => (Array.isArray(m.scenario_answers) ? m.scenario_answers : []).map((a) => ({ ...a, name: m.name }))).sort((a, b) => String(b.when).localeCompare(String(a.when)));
+      const by = new Map();
+      for (const f of fbs) { const k = f.product || 'Produit à confirmer'; if (!by.has(k)) by.set(k, []); by.get(k).push(f); }
+      return `${lbl(`Retours reçus · ${fbs.length} retour${fbs.length > 1 ? 's' : ''}, ${ms.length} testeur${ms.length > 1 ? 's' : ''}`)}
+        ${fbs.length ? [...by.entries()].map(([prod, list]) => `<div style="margin-top:10px"><div style="font-weight:600">${esc(prod)} · ${list.length}</div>${list.map((f) => `<div style="font-size:14px;line-height:1.5;margin-top:4px"><span style="color:var(--mute)">${esc(f.name || 'Testeur')} · ${esc(ago(f.when))} :</span> ${esc(f.answer)}</div>`).join('')}</div>`).join('') : '<p style="color:var(--mute)">Aucun retour pour l’instant.</p>'}`;
+    }
+    const done = ms.filter((m) => m.report).length;
+    return `${lbl(`Participants · ${ms.length}, dont ${done} démo${done > 1 ? 's' : ''} terminée${done > 1 ? 's' : ''}`)}
+      ${ms.length ? ms.map((m) => `<div style="border-top:1px solid var(--line);padding:10px 0">
+        <div style="font-weight:600">${esc(m.name || 'Sans prénom')} <span style="font-weight:400;color:var(--mute);font-size:13px">· ${esc(m.opted_out_at ? 'A écrit STOP' : m.report ? 'Démo terminée' : m.state === 'awaiting_blindspot' ? 'Arrêt à la dernière question' : 'Arrêt après l’accueil')} · ${esc(ago(m.updated_at))}${m.wants_contact_at ? ' · veut être recontacté' : ''}</span></div>
+        ${lemoLines(m.report).map((l) => `<div style="font-size:13.5px;line-height:1.45"><strong>${esc(l.label)} :</strong> ${esc(l.text)}</div>`).join('')}</div>`).join('') : '<p style="color:var(--mute)">Personne pour l’instant.</p>'}`;
+  };
+  const one = (t) => {
     const link = `${base}/r/${t.code}`;
-    const byProduct = new Map();
-    for (const f of t.feedbacks) { const k = f.product || 'Produit à confirmer'; if (!byProduct.has(k)) byProduct.set(k, []); byProduct.get(k).push(f); }
     return `<section class="card" style="margin-top:18px;max-width:760px">
-      <h2 style="font-size:18px;font-weight:600">${esc(t.org)}</h2>
-      <div class="linkbox" style="margin-top:10px"><code>${esc(link)}</code><button class="wa small" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier</button></div>
-      <div class="lbl" style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px">Le parcours</div>
-      <div style="display:flex;flex-direction:column;gap:6px">
-        ${step('Le participant', 'Scanne le QR code (ou ouvre le lien), puis envoie le message prêt', t.wa_message || '', 'La page ne demande pas de prénom. LEMO reconnaît ce texte mot pour mot et rattache la personne à ce test.')}
-        ${arrow}
-        ${step('LEMO envoie', 'Message de bienvenue', t.cta_text || '')}
-        ${arrow}
-        ${step('Le participant', 'Écrit, envoie une photo ou un vocal', '', 'Chaque message est enregistré comme un retour (le vocal est transcrit).')}
-        ${arrow}
-        ${step('LEMO envoie', 'Accusé de réception + liste des produits', `${t.outro || ''}\n\n[Choisir le produit ▾]\n${products.map((p) => `• ${p.title}${p.description ? ` (${p.description})` : ''}`).join('\n')}`, 'Envoyé après CHAQUE retour (option A). Liste WhatsApp : 10 produits maximum, nom de 24 caractères maximum.')}
-        ${arrow}
-        ${step('Le participant', 'Choisit le produit', '', 'Le choix range tous les retours encore sans produit sous ce produit (un produit = une campagne). LEMO ne répond rien : ni message, ni réaction, ni « en train d’écrire ».')}
-      </div>
-      <div class="lbl" style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px">Règles fixes</div>
-      <ul style="font-size:14px;line-height:1.6;padding-left:18px;color:#333">
-        <li>STOP à tout moment : plus aucun message, réponses supprimées.</li>
-        <li>WhatsApp : LEMO ne peut écrire que dans les 24 h qui suivent le dernier message du participant (ici, il répond toujours juste après un retour).</li>
-        <li>Pas de synthèse ni de fin de test : c’est un canal ouvert pendant toute la durée du test.</li>
-      </ul>
-      <details style="margin-top:12px"><summary style="cursor:pointer;font-size:13.5px;color:#555">Pour la version plateforme (Riad)</summary>
-        <ul style="font-size:13.5px;line-height:1.6;padding-left:18px;color:#333;margin-top:8px">
-          <li>Réglages d’un test (table <code>relances</code>, mode <code>guided</code>) : <code>feedback_mode</code>, <code>products</code> (JSON : id, title, description), <code>wa_message</code> (message d’engagement), <code>cta_text</code> (bienvenue), <code>outro</code> (accusé de réception).</li>
-          <li>Retours : <code>members.scenario_answers</code> = liste de { when, answer, product }.</li>
-          <li>Code : <code>onboarding.productFeedback</code> (retour, liste, choix), <code>relances.genericOptIn</code> (reconnaissance du message d’engagement), <code>conversation.acknowledge</code> (pas d’indicateur de saisie après un choix de produit), liste WhatsApp via <code>kapso.sendList</code> ; le choix revient comme <code>list_reply</code> avec l’id <code>prod_N</code>.</li>
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:18px;font-weight:600">${esc(t.org)} <span style="font-size:12.5px;font-weight:600;background:#F1F1F3;border-radius:99px;padding:3px 9px;margin-left:6px">${esc(kind(t))}</span></h2>
+        <a class="ghost small" href="/relances/${esc(t.id)}">Modifier</a></div>
+      <div class="linkbox" style="margin-top:10px"><code>${esc(link)}</code><button class="wa small" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier</button><a class="ghost small" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu</a></div>
+      <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Le parcours</summary>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${parcours(t).join(arrow)}</div>
+        ${lbl('Règles fixes')}
+        <ul style="font-size:14px;line-height:1.6;padding-left:18px;color:#333">
+          <li>STOP à tout moment : plus aucun message, réponses supprimées.</li>
+          <li>Message hors sujet ou demande de contact : LEMO le dit et repose la question en cours.</li>
+          <li>WhatsApp : LEMO ne peut écrire que dans les 24 h qui suivent le dernier message du participant.</li>
         </ul>
+        <details style="margin-top:10px"><summary style="cursor:pointer;font-size:13.5px;color:#555">Pour la version plateforme (Riad)</summary>
+          <ul style="font-size:13.5px;line-height:1.6;padding-left:18px;color:#333;margin-top:8px">
+            <li>Réglages d’un test : table <code>relances</code> (mode <code>guided</code>) : <code>pain</code> (contexte), <code>moment_question</code>, <code>objective</code>, <code>last_question</code>, <code>example_story</code>, <code>quick_answer</code>, <code>outro</code>, <code>wa_message</code>, <code>cta_text</code>/<code>cta_label</code>/<code>cta_url</code>/<code>cta_echo</code>, <code>review_mode</code>, <code>feedback_mode</code>, <code>products</code>.</li>
+            <li>Participants : table <code>members</code> (état, synthèse <code>report</code>, retours produits <code>scenario_answers</code>).</li>
+            <li>Code : <code>relances.welcomeRelance</code> et <code>genericOptIn</code> (arrivée), <code>onboarding.receiveExperience</code>, <code>completeDemo</code>, <code>productFeedback</code> (parcours), <code>llm.genericProbe</code>, <code>experienceReport</code>, <code>cleanReview</code> (IA).</li>
+          </ul>
+        </details>
       </details>
-      <div class="lbl" style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px">Retours reçus · ${t.feedbacks.length} retour${t.feedbacks.length > 1 ? 's' : ''}, ${t.testers} testeur${t.testers > 1 ? 's' : ''}</div>
-      ${t.feedbacks.length ? [...byProduct.entries()].map(([prod, list]) => `<div style="margin-top:10px"><div style="font-weight:600">${esc(prod)} · ${list.length}</div>${list.map((f) => `<div style="font-size:14px;line-height:1.5;margin-top:4px"><span style="color:var(--mute)">${esc(f.name || 'Testeur')} · ${esc(ago(f.when))} :</span> ${esc(f.answer)}</div>`).join('')}</div>`).join('') : '<p style="color:var(--mute)">Aucun retour pour l’instant.</p>'}
+      ${results(t)}
     </section>`;
   };
-  const body = `${CARD_CSS}<div class="head"><div><h1>Tests produits</h1><p class="sub">Les canaux de retours testeurs (ex. Simond) : le parcours tel qu’il tourne, et les retours rangés par produit.</p></div></div>
-  ${tests.length ? tests.map(one).join('') : '<p style="margin-top:20px;color:var(--mute)">Aucun test produits. Créez une démo dans Relances et cochez « Mode retours produits ».</p>'}`;
-  return shell({ company, active: 'tests', todo, title: 'Tests produits', body, script: CARD_SCRIPT });
+  const body = `${CARD_CSS}<div class="head"><div><h1>Tests personnalisés</h1><p class="sub">Une démo ou un test par entreprise (Simond, UTMB, Intersport…) : le lien, le parcours tel qu’il tourne, et ce qui remonte.</p></div>
+    <a class="wa" href="/relances/new">${icon('plus', 16)} Nouveau test</a></div>
+  ${tests.length ? tests.map(one).join('') : '<p style="margin-top:20px;color:var(--mute)">Aucun test pour l’instant.</p>'}`;
+  return shell({ company, active: 'tests', todo, title: 'Tests personnalisés', body, script: CARD_SCRIPT });
 }
 
 // ---------- Illimités : qui peut inviter sans limite (les personnes invitées n'ont que 3 invitations) ----------
@@ -1028,7 +1070,7 @@ export function guidedFormView({ company, r = {}, error = '', note = '', todo, b
   const action = r.id ? `/relances/${esc(r.id)}/guided` : '/relances/guided';
   const link = r.code ? `${base}/r/${r.code}` : '';
   const body = `${CARD_CSS}<style>.field textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;font-size:15px;background:#fff;resize:vertical}.gsep{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:22px 0 4px}</style>
-  <div class="head"><div><h1>${r.id ? esc(r.org) : 'Nouvelle démo'}</h1><p class="sub">Même parcours que la Prospection, dans le thème du compte. La personne saisit son prénom, vit la démo, puis reçoit « voilà aussi ce qu’on peut faire » : fin du test.</p></div></div>
+  <div class="head"><div><h1>${r.id ? esc(r.org) : 'Nouveau test personnalisé'}</h1><p class="sub">Même parcours que la Prospection, dans le thème du compte. La personne saisit son prénom, vit la démo, puis reçoit « voilà aussi ce qu’on peut faire » : fin du test.</p></div></div>
   ${link ? `<div class="linkbox"><code>${esc(link)}</code><button class="wa small" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier le lien</button><a class="ghost small" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu</a></div>` : ''}
   <form class="card form" method="post" action="${action}" style="margin-top:16px;max-width:720px">
     ${note ? `<p class="saved">${esc(note)}</p>` : ''}${error ? `<p class="saved" style="background:#FDEBD8;color:#A4480B">${esc(error)}</p>` : ''}
@@ -1054,9 +1096,9 @@ export function guidedFormView({ company, r = {}, error = '', note = '', todo, b
     ${f('cta_label', 'Texte du bouton (20 caractères maximum)', 'Ex. « Laisser un avis »', false)}
     ${f('cta_url', 'Lien du bouton', 'Lien commençant par https://. Pour une démo : ' + esc(base) + '/avis-demo', false)}
     <div class="field"><label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="cta_echo" ${r.cta_echo ? 'checked' : ''} style="width:auto"> Renvoyer à la personne son propre message, prêt à copier-coller</label></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="wa" type="submit" name="action" value="save">Enregistrer</button><a class="ghost small" href="/relances">Annuler</a></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="wa" type="submit" name="action" value="save">Enregistrer</button><a class="ghost small" href="/tests-produits">Annuler</a></div>
   </form>`;
-  return shell({ company, active: 'relances', todo, title: r.org || 'Nouvelle démo', body, script: CARD_SCRIPT });
+  return shell({ company, active: 'tests', todo, title: r.org || 'Nouveau test', body, script: CARD_SCRIPT });
 }
 
 // Relance guidée : une carte par compte, avec chaque personne passée par la démo.

@@ -482,7 +482,7 @@ function fallback(){var a=document.createElement('textarea');a.value=t;document.
     try {
       const { relance, note } = await saveGuided(req.body, req.params.id || null, { fill });
       if (fill || note) return res.send(guidedFormView({ company: req.company, r: relance, note, todo: await todoCount(), base: config.publicUrl }));
-      res.redirect(303, '/relances');
+      res.redirect(303, '/tests-produits');
     } catch (err) {
       console.error('[relance guidée]', err.message);
       res.status(400).send(guidedFormView({ company: req.company, r: { ...req.body, id: req.params.id }, error: /Indiquez/.test(err.message) ? err.message : 'L’IA n’a pas pu préparer le parcours. Réessayez dans un instant.', todo: await todoCount(), base: config.publicUrl }));
@@ -570,11 +570,11 @@ function fallback(){var a=document.createElement('textarea');a.value=t;document.
     res.send(settingsView({ company: req.company, settings, saved: req.query.saved, todo }));
   });
   app.get('/tests-produits', auth, async (req, res) => {
-    const tests = await query(`select * from relances where mode='guided' and feedback_mode order by created_at desc`);
+    const tests = await query(`select * from relances where mode='guided' order by created_at desc`);
     for (const t of tests) {
-      const ms = await query(`select coalesce(wa_name, first_name) as name, scenario_answers from members where relance_id=$1`, [t.id]);
-      t.testers = ms.length;
-      t.feedbacks = ms.flatMap((m) => (Array.isArray(m.scenario_answers) ? m.scenario_answers : []).map((a) => ({ ...a, name: m.name }))).sort((a, b) => String(b.when).localeCompare(String(a.when)));
+      const ms = await query(`select id, coalesce(wa_name, first_name) as name, first_name, state, report, scenario_answers, opted_out_at, updated_at, wants_contact_at from members where relance_id=$1 order by updated_at desc`, [t.id]);
+      for (const m of ms) if (typeof m.report === 'string') m.report = JSON.parse(m.report);
+      t.members = ms;
     }
     res.send(testsView({ company: req.company, todo: await todoCount(), tests, base: config.publicUrl }));
   });
