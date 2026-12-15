@@ -85,7 +85,7 @@ export const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300
 // Retrouve l'invitant d'après le prénom saisi sur la page dans les 6 dernières heures (sinon : lien principal, sans invitant).
 // Message d'arrivée personnalisé (ex. texte d'engagement des testeurs), reconnu tel quel (casse et ponctuation finale ignorées).
 export async function customOptIn(text) {
-  return one(`select code from relances where mode='guided' and not draft and wa_message is not null
+  return one(`select code from relances where (mode='guided' or (mode='scenario' and scenario_ready)) and not draft and wa_message is not null
     and lower(regexp_replace(trim(wa_message), '[.!\\s]+$', '')) = lower(regexp_replace(trim($1), '[.!\\s]+$', ''))
     order by created_at desc limit 1`, [String(text || '')]);
 }

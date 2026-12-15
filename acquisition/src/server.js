@@ -570,7 +570,7 @@ function fallback(){var a=document.createElement('textarea');a.value=t;document.
     res.send(settingsView({ company: req.company, settings, saved: req.query.saved, todo }));
   });
   app.get('/tests-produits', auth, async (req, res) => {
-    const tests = await query(`select * from relances where mode='guided' order by created_at desc`);
+    const tests = await query(`select * from relances where mode='guided' or (mode='scenario' and showcase) order by created_at desc`);
     for (const t of tests) {
       const ms = await query(`select id, coalesce(wa_name, first_name) as name, first_name, state, report, scenario_answers, opted_out_at, updated_at, wants_contact_at from members where relance_id=$1 order by updated_at desc`, [t.id]);
       for (const m of ms) if (typeof m.report === 'string') m.report = JSON.parse(m.report);

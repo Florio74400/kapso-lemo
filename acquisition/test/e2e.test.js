@@ -1248,6 +1248,19 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   const tp = await fetch(`${base}/tests-produits`, { headers: { cookie } }).then((x) => x.text());
   assert.match(tp, /Tests personnalisés[\s\S]*Montagne Test[\s\S]*Retours produits[\s\S]*Le parcours[\s\S]*Je teste les produits Montagne[\s\S]*All Season SS28 · 1[\s\S]*Le serrage glisse/);
   assert.match(tp, /Autoroute Test[\s\S]*Démo personnalisée[\s\S]*Une dernière question : Avez-vous été prévenu à temps/);
+  // Scénario à boutons (vitrine) : lancé par un message d'arrivée libre, affiché dans Tests personnalisés
+  await query(`insert into relances (code, org, first_name, audience, moment_question, campaign_title, campaign_subject, campaign_question, mode, scenario_ready, showcase, wa_message, outro, scenario)
+    values ('TERRIT','Territoire Test','Louis','les commerçants','','','','','scenario',true,true,'Je suis commerçant ami de la course et souhaite recevoir les infos','Bilan pour la mairie.',$1)`,
+    [JSON.stringify([{ kind: 'message', text: 'Bienvenue dans le réseau.' }, { kind: 'buttons', when: 'J-2', text: 'Info : rue fermée jeudi.', options: ['C’est noté', 'Je relaie l’info'] }, { kind: 'question', text: 'Comment ça se passe devant chez vous ?' }])]);
+  const S = '33600999563';
+  await say(S, 'Je suis commerçant ami de la course et souhaite recevoir les infos', { profileName: 'Boulanger' });
+  let so = (await query(`select body from messages where phone_hash=$1 and direction='out' order by seq`, [phoneHash(S)])).map((x) => x.body);
+  assert.equal(so[0], 'Bienvenue dans le réseau.');
+  assert.match(so[1], /^_J-2_\nInfo : rue fermée jeudi\./);
+  await say(S, 'Je relaie l’info', { buttonId: 'scn_1_1' });
+  assert.equal(await lastOut(S), 'Comment ça se passe devant chez vous ?');
+  const tp2 = await fetch(`${base}/tests-produits`, { headers: { cookie } }).then((x) => x.text());
+  assert.match(tp2, /Territoire Test[\s\S]*Scénario à boutons[\s\S]*Message avec boutons · J-2[\s\S]*\[C’est noté\] \[Je relaie l’info\][\s\S]*Je relaie l’info/);
   // « Réponse rapide » : réponse type, synthèse directe, fin
   const Q = '33600999557';
   await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Rapide`, { method: 'POST' });

@@ -332,10 +332,20 @@ export function testsView({ company, todo, tests, base }) {
   const arrow = '<div style="text-align:center;color:var(--mute);font-size:18px;line-height:1">↓</div>';
   const lbl = (t) => `<div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px">${t}</div>`;
   const STOP = '_Vos réponses restent confidentielles. Écrivez STOP à tout moment pour tout arrêter._';
-  const kind = (t) => (t.feedback_mode ? 'Retours produits' : t.review_mode ? 'Avis Google' : 'Démo personnalisée');
+  const kind = (t) => (t.mode === 'scenario' ? 'Scénario à boutons' : t.feedback_mode ? 'Retours produits' : t.review_mode ? 'Avis Google' : 'Démo personnalisée');
   const parcours = (t) => {
     const products = Array.isArray(t.products) ? t.products : [];
     const arrival = t.wa_message || `Bonjour LEMO, c’est {prénom}. Je souhaite tester la démo LEMO pour ${t.org}.`;
+    if (t.mode === 'scenario') {
+      const label = { message: 'Message', note: 'Note (italique)', buttons: 'Message avec boutons', question: 'Question (réponse libre ou vocal)', followup: 'Relance écrite par l’IA', multi: 'Choix multiples' };
+      const out = [step('Le participant', 'Ouvre le lien direct, puis envoie le message prêt', arrival, 'LEMO reconnaît ce texte mot pour mot et lance le scénario.')];
+      for (const sc of Array.isArray(t.scenario) ? t.scenario : []) {
+        out.push(step('LEMO envoie', `${label[sc.kind] || sc.kind}${sc.when ? ` · ${sc.when}` : ''}`, `${sc.text || ''}${sc.options?.length ? `\n${sc.options.map((o) => `[${o}]`).join(' ')}` : ''}${sc.cta?.text ? `\n[${sc.cta.text}]` : ''}`));
+        if (['question', 'buttons', 'followup', 'multi'].includes(sc.kind)) out.push(step('Le participant', sc.kind === 'buttons' ? 'Touche un bouton' : 'Répond (texte ou vocal)', ''));
+      }
+      out.push(step('LEMO envoie', `Fin : « ce que ${t.org} a capté » puis le texte de fin`, t.outro || '', 'Ressenti et angle mort analysés par l’IA sur les réponses, le dernier choix, puis le bouton « On en parle ? ».'));
+      return out;
+    }
     if (t.feedback_mode) return [
       step('Le participant', 'Scanne le QR code (ou ouvre le lien), puis envoie le message prêt', arrival, 'La page ne demande pas de prénom. LEMO reconnaît ce texte mot pour mot et rattache la personne à ce test.'),
       step('LEMO envoie', 'Message de bienvenue', t.cta_text || ''),
@@ -377,6 +387,9 @@ export function testsView({ company, todo, tests, base }) {
       return `${lbl(`Retours reçus · ${fbs.length} retour${fbs.length > 1 ? 's' : ''}, ${ms.length} testeur${ms.length > 1 ? 's' : ''}`)}
         ${fbs.length ? [...by.entries()].map(([prod, list]) => `<div style="margin-top:10px"><div style="font-weight:600">${esc(prod)} · ${list.length}</div>${list.map((f) => `<div style="font-size:14px;line-height:1.5;margin-top:4px"><span style="color:var(--mute)">${esc(f.name || 'Testeur')} · ${esc(ago(f.when))} :</span> ${esc(f.answer)}</div>`).join('')}</div>`).join('') : '<p style="color:var(--mute)">Aucun retour pour l’instant.</p>'}`;
     }
+    if (t.mode === 'scenario') {
+      return `${lbl(`Participants · ${ms.length}`)}${ms.length ? ms.map((m) => `<div style="border-top:1px solid var(--line);padding:10px 0"><div style="font-weight:600">${esc(m.name || 'Sans prénom')} <span style="font-weight:400;color:var(--mute);font-size:13px">· ${esc(m.report ? 'Scénario terminé' : 'En cours')} · ${esc(ago(m.updated_at))}</span></div>${(Array.isArray(m.scenario_answers) ? m.scenario_answers : []).map((a) => `<div style="font-size:13.5px;line-height:1.45"><span style="color:var(--mute)">${esc(a.when || a.kind || '')} :</span> ${esc(a.answer)}</div>`).join('')}</div>`).join('') : '<p style="color:var(--mute)">Personne pour l’instant.</p>'}`;
+    }
     const done = ms.filter((m) => m.report).length;
     return `${lbl(`Participants · ${ms.length}, dont ${done} démo${done > 1 ? 's' : ''} terminée${done > 1 ? 's' : ''}`)}
       ${ms.length ? ms.map((m) => `<div style="border-top:1px solid var(--line);padding:10px 0">
@@ -387,7 +400,7 @@ export function testsView({ company, todo, tests, base }) {
     const link = `${base}/r/${t.code}`;
     return `<section class="card" style="margin-top:18px;max-width:760px">
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:18px;font-weight:600">${esc(t.org)} <span style="font-size:12.5px;font-weight:600;background:#F1F1F3;border-radius:99px;padding:3px 9px;margin-left:6px">${esc(kind(t))}</span></h2>
-        <a class="ghost small" href="/relances/${esc(t.id)}">Modifier</a></div>
+        <a class="ghost small" href="/relances/${esc(t.id)}${t.mode === 'scenario' ? '/scenario' : ''}">Modifier</a></div>
       <div class="linkbox" style="margin-top:10px"><code>${esc(link)}</code><button class="wa small" type="button" data-copy="${esc(link)}">${icon('link', 16)} Copier</button><a class="ghost small" href="${esc(link)}?demo=1" target="_blank" rel="noopener">Aperçu</a></div>
       <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Le parcours</summary>
         <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${parcours(t).join(arrow)}</div>
