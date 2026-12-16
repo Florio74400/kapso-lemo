@@ -346,6 +346,15 @@ export function testsView({ company, todo, tests, base }) {
       out.push(step('LEMO envoie', `Fin : « ce que ${t.org} a capté » puis le texte de fin`, t.outro || '', 'Ressenti et angle mort analysés par l’IA sur les réponses, le dernier choix, puis le bouton « On en parle ? ».'));
       return out;
     }
+    const fams = [...new Set(products.map((p) => p.family).filter(Boolean))];
+    if (t.feedback_mode && fams.length) return [
+      step('Le participant', 'Ouvre le lien direct, puis envoie le message prêt', arrival, 'LEMO reconnaît ce texte mot pour mot et rattache la personne à ce test.'),
+      step('LEMO envoie', 'Message de bienvenue', t.cta_text || ''),
+      step('Le participant', 'Envoie son retour : texte, vocal ou photos', '', t.feedback_wait_s > 0 ? `LEMO attend ${t.feedback_wait_s} s sans nouveau message : tout ce qui arrive pendant l’attente forme un seul retour. Pas de « en train d’écrire » pendant ce temps.` : 'La liste part après chaque message.'),
+      step('LEMO envoie', 'Liste 1 : la famille', `${t.outro || 'Merci ! De quel produit parlez-vous ? Choisissez d’abord la famille.'}\n[Choisir la famille ▾]\n${fams.map((f) => `• ${f} (${products.filter((p) => p.family === f).length} produits)`).join('\n')}`),
+      step('LEMO envoie', 'Liste 2 : les produits de la famille', `Quel produit, parmi les … ?\n[Choisir le produit ▾]`, 'Au-delà de 10 produits : les 9 premiers, puis une 10e ligne « Autres … » qui envoie une liste avec la suite.'),
+      step('LEMO envoie', 'Confirmation', 'Merci, votre retour est bien enregistré pour {produit}.', 'Sans choix sous 10 minutes : pas de relance, le retour est enregistré « À classer ».'),
+    ];
     if (t.feedback_mode) return [
       step('Le participant', 'Scanne le QR code (ou ouvre le lien), puis envoie le message prêt', arrival, 'La page ne demande pas de prénom. LEMO reconnaît ce texte mot pour mot et rattache la personne à ce test.'),
       step('LEMO envoie', 'Message de bienvenue', t.cta_text || ''),
@@ -383,7 +392,7 @@ export function testsView({ company, todo, tests, base }) {
     if (t.feedback_mode) {
       const fbs = ms.flatMap((m) => (Array.isArray(m.scenario_answers) ? m.scenario_answers : []).map((a) => ({ ...a, name: m.name }))).sort((a, b) => String(b.when).localeCompare(String(a.when)));
       const by = new Map();
-      for (const f of fbs) { const k = f.product || 'Produit à confirmer'; if (!by.has(k)) by.set(k, []); by.get(k).push(f); }
+      for (const f of fbs) { const k = `${f.family ? `${f.family} · ` : ''}${f.product || 'Produit à confirmer'}`; if (!by.has(k)) by.set(k, []); by.get(k).push(f); }
       return `${lbl(`Retours reçus · ${fbs.length} retour${fbs.length > 1 ? 's' : ''}, ${ms.length} testeur${ms.length > 1 ? 's' : ''}`)}
         ${fbs.length ? [...by.entries()].map(([prod, list]) => `<div style="margin-top:10px"><div style="font-weight:600">${esc(prod)} · ${list.length}</div>${list.map((f) => `<div style="font-size:14px;line-height:1.5;margin-top:4px"><span style="color:var(--mute)">${esc(f.name || 'Testeur')} · ${esc(ago(f.when))} :</span> ${esc(f.answer)}</div>`).join('')}</div>`).join('') : '<p style="color:var(--mute)">Aucun retour pour l’instant.</p>'}`;
     }
@@ -1100,7 +1109,8 @@ export function guidedFormView({ company, r = {}, error = '', note = '', todo, b
     ${f('outro', '6. « Voilà aussi ce qu’on peut faire »', 'Envoyé après la synthèse : c’est la fin du test.', true, 5)}
     <div class="gsep">Retours produits (testeurs)</div>
     <div class="field"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="feedback_mode" ${r.feedback_mode ? 'checked' : ''} style="width:auto"> Mode retours produits : après chaque retour, la liste des produits</label><p class="help">Le message d’arrivée (texte d’engagement) part tel quel, puis « Bien reçu ! » (le champ Message ci-dessous, s’il est rempli). Chaque retour reçoit la liste, avec comme texte le champ 6 (« Voilà aussi… ») s’il est rempli ; le produit choisi range le retour, sans autre message.</p></div>
-    <div class="field"><label for="g_products">Produits (un par ligne, 10 au plus : nom court | description)</label><textarea id="g_products" name="products" rows="4" placeholder="Xplore Core SS28 | Bâtons Xplore Core">${esc((Array.isArray(r.products) ? r.products : []).map((p) => (p.description ? `${p.title} | ${p.description}` : p.title)).join('\n'))}</textarea><p class="help">Nom court : 24 caractères maximum (limite WhatsApp).</p></div>
+    <div class="field"><label for="g_products">Produits (un par ligne, 10 au plus : nom court | description)</label><textarea id="g_products" name="products" rows="6" placeholder="Xplore Core SS28 | Bâtons Xplore Core&#10;ou, en deux étapes : Bâtons : Bâton Alpi Carbon">${esc((Array.isArray(r.products) ? r.products : []).map((p) => `${p.family ? `${p.family} : ` : ''}${p.title}${p.description ? ` | ${p.description}` : ''}`).join('\n'))}</textarea><p class="help">Nom court : 24 caractères maximum (limite WhatsApp). Avec « Famille : produit » sur chaque ligne, la personne choisit d’abord la famille, puis le produit (au-delà de 10 produits, une ligne « Autres… » ouvre la suite).</p></div>
+    ${f('feedback_wait_s', 'Attente avant la liste (secondes de silence)', '0 = la liste part après chaque message. Ex. 60 : les messages envoyés à la suite forment un seul retour. Sans choix sous 10 minutes, le retour est enregistré « À classer ».', false)}
     ${f('wa_message', 'Message d’arrivée (texte d’engagement)', 'Ex. « Je teste les produits Simond lors du séminaire interne et valide mon engagement… ». Vide = message standard avec le prénom.', true, 3)}
     <div class="gsep">Bouton côté client (facultatif)</div>
     <div class="field"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="review_mode" ${r.review_mode ? 'checked' : ''} style="width:auto"> Mode avis Google : deux portes dès l’arrivée</label><p class="help">Noter en 1 clic (le bouton ci-dessous), ou dicter son avis en vocal : LEMO le met au propre, un bouton le copie et ouvre Google. La question d’ouverture sert alors de mise en situation.</p></div>

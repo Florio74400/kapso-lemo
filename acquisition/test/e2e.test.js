@@ -1261,6 +1261,38 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   assert.equal(await lastOut(S), 'Comment ça se passe devant chez vous ?');
   const tp2 = await fetch(`${base}/tests-produits`, { headers: { cookie } }).then((x) => x.text());
   assert.match(tp2, /Territoire Test[\s\S]*Scénario à boutons[\s\S]*Message avec boutons · J-2[\s\S]*\[C’est noté\] \[Je relaie l’info\][\s\S]*Je relaie l’info/);
+  // Retours produits en deux étapes, avec attente : messages regroupés, famille puis produit, page « Autres… », « À classer »
+  process.env.FEEDBACK_SECOND_MS = '5';
+  const famLines = ['Bâtons : Bâton Alpi Carbon', ...Array.from({ length: 11 }, (_, k) => `Bâtons : Bâton Test ${k + 2}`), 'Sacs à dos : Sac Rando 18 L', 'Textile : Gants Alpi Pro'].join('\n');
+  await post('/relances/guided', { org: 'Familles Test', pain: 'Test 30 produits.', moment_question: 'x', objective: 'x', last_question: 'x ?', example_story: 'x', quick_answer: 'x', outro: 'Merci ! De quel produit parlez-vous ? Choisissez d’abord la famille.', feedback_mode: 'on', feedback_wait_s: '60', products: famLines, wa_message: 'Je participe au test familles et m’engage à partager mes retours', cta_text: 'Bien reçu ! Vos retours ici.', action: 'save' });
+  const rq = await one(`select * from relances where org='Familles Test'`);
+  assert.equal(rq.products.filter((p) => p.family === 'Bâtons').length, 12);
+  const Q2 = '33600999564';
+  await say(Q2, 'Je participe au test familles et m’engage à partager mes retours');
+  assert.equal(await lastOut(Q2), 'Bien reçu ! Vos retours ici.');
+  await say(Q2, 'La poignée glisse.');
+  await say(Q2, 'Et la dragonne frotte.');
+  assert.equal(await lastOut(Q2), 'Bien reçu ! Vos retours ici.', 'rien pendant l’attente');
+  await new Promise((ok) => setTimeout(ok, 500));
+  assert.equal(await lastOut(Q2), 'Merci ! De quel produit parlez-vous ? Choisissez d’abord la famille.');
+  await say(Q2, 'Bâtons', { buttonId: 'fam_1' });
+  assert.equal(await lastOut(Q2), 'Quel produit, parmi les bâtons ?');
+  await say(Q2, 'Autres bâtons…', { buttonId: 'more_1' });
+  assert.equal(await lastOut(Q2), 'Les autres bâtons :');
+  await say(Q2, 'Bâton Test 12', { buttonId: 'p_1_12' });
+  assert.equal(await lastOut(Q2), 'Merci, votre retour est bien enregistré pour Bâton Test 12.');
+  let qa = (await one('select scenario_answers, fb_batch from members where phone_hash=$1', [phoneHash(Q2)]));
+  assert.deepEqual(qa.scenario_answers.map((a) => [a.family, a.product, a.answer]), [['Bâtons', 'Bâton Test 12', 'La poignée glisse.\nEt la dragonne frotte.']]);
+  assert.equal(qa.fb_batch, null);
+  // Sans choix sous 10 minutes : « À classer », sans message
+  await say(Q2, 'Le sac est trop court.');
+  await new Promise((ok) => setTimeout(ok, 450));
+  const before = (await query(`select count(*)::int as n from messages where phone_hash=$1 and direction='out'`, [phoneHash(Q2)]))[0].n;
+  await new Promise((ok) => setTimeout(ok, 3200));
+  assert.equal((await query(`select count(*)::int as n from messages where phone_hash=$1 and direction='out'`, [phoneHash(Q2)]))[0].n, before, 'pas de relance');
+  qa = await one('select scenario_answers from members where phone_hash=$1', [phoneHash(Q2)]);
+  assert.equal(qa.scenario_answers.at(-1).product, 'À classer');
+  delete process.env.FEEDBACK_SECOND_MS;
   // « Réponse rapide » : réponse type, synthèse directe, fin
   const Q = '33600999557';
   await fetch(`${base}/i/evt?k=continue&r=AUTORO&n=Rapide`, { method: 'POST' });

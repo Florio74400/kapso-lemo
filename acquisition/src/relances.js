@@ -179,10 +179,13 @@ export async function saveGuided(input, id = null, { fill = false } = {}) {
     cta_echo: input.cta_echo === 'on' || input.cta_echo === true || input.cta_echo === 'true',
     review_mode: input.review_mode === 'on' || input.review_mode === true || input.review_mode === 'true',
     feedback_mode: input.feedback_mode === 'on' || input.feedback_mode === true || input.feedback_mode === 'true',
-    products: JSON.stringify(String(input.products || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 10).map((l, i) => {
-      const [title, description] = l.split('|').map((x) => x.trim());
-      return { id: `prod_${i + 1}`, title: title.slice(0, 24), description: (description || '').slice(0, 72) };
+    // Produits : « nom court | description », ou « Famille : nom court » pour le choix en deux étapes (famille puis produit).
+    products: JSON.stringify(String(input.products || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 60).map((l, i) => {
+      const fm = l.match(/^([^:|]{2,24})\s*:\s*(.+)$/);
+      const [title, description] = (fm ? fm[2] : l).split('|').map((x) => x.trim());
+      return { id: `prod_${i + 1}`, title: title.slice(0, 24), description: (description || '').slice(0, 72), ...(fm ? { family: fm[1].trim() } : {}) };
     })),
+    feedback_wait_s: Math.max(0, Math.min(600, Number(input.feedback_wait_s) || 0)),
     outro: clean(input.outro, 1500) || null,
   };
   if (!f.org || !f.pain) throw new Error('Indiquez l’entreprise et le contexte : qui on veut intégrer, et pourquoi.');

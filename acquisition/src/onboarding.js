@@ -167,6 +167,7 @@ export async function receiveExperience(msg, member) {
 
 async function productFeedback(msg, member, relance) {
   const products = Array.isArray(relance.products) ? relance.products : [];
+  if (products.some((p) => p.family)) return familyFeedback(msg, member, relance, products);
   const answers = Array.isArray(member.scenario_answers) ? member.scenario_answers : [];
   const chosen = products.find((p) => p.id === msg.buttonId);
   if (chosen) {
@@ -175,13 +176,90 @@ async function productFeedback(msg, member, relance) {
     await query(`update members set scenario_answers=$2, updated_at=now() where id=$1`, [member.id, JSON.stringify(next)]);
     return 'feedback_product';
   }
-  const content = spoken(msg) || (msg.kind === 'other' ? '(photo ou fichier)' : msg.body) || '(message)';
+  const content = feedbackContent(msg);
   answers.push({ when: new Date().toISOString(), answer: content, product: null });
   await query(`update members set scenario_answers=$2, updated_at=now() where id=$1`, [member.id, JSON.stringify(answers)]);
   if (!products.length) return 'feedback_saved';
   // Accusé de réception : le champ « outro » de la relance s'il est rempli (ex. rappel « nous ne répondons pas ici »).
   await reply(msg.phone, relance.outro || 'Merci, votre retour a bien été reçu ! 🙂\nMerci de confirmer quel produit vous utilisez.', { list: { button: 'Choisir le produit', rows: products } });
   return 'feedback_saved';
+}
+const feedbackContent = (msg) => spoken(msg) || (msg.kind === 'other' ? (msg.body && !/^\[?(image|photo)/i.test(msg.body) ? `(photo) ${msg.body}` : '(photo ou fichier)') : msg.body) || '(message)';
+
+// ---------- Retours produits en deux étapes : famille puis produit (listes WhatsApp de 10 lignes au plus) ----------
+// Les messages reçus pendant feedback_wait_s secondes de silence forment un seul retour. Sans choix sous 10 minutes,
+// le retour est enregistré « À classer », sans relance. Une seconde = FEEDBACK_SECOND_MS ms (accéléré dans les tests).
+const secondMs = () => Number(process.env.FEEDBACK_SECOND_MS ?? 1000);
+const fbTimers = new Map(); // member.id -> timer
+const families = (products) => [...new Set(products.map((p) => p.family).filter(Boolean))];
+const famItems = (products, fam) => products.filter((p) => p.family === fam);
+function schedule(memberId, ms, fn) {
+  clearTimeout(fbTimers.get(memberId));
+  if (ms <= 0) return fn();
+  fbTimers.set(memberId, setTimeout(() => { fbTimers.delete(memberId); fn().catch((e) => console.error('[retours produits]', e.message)); }, ms));
+}
+async function familyFeedback(msg, member, relance, products) {
+  const fams = families(products);
+  const id = msg.buttonId || '';
+  const fresh = await one('select fb_batch, scenario_answers, phone from members where id=$1', [member.id]);
+  const batch = fresh.fb_batch || null;
+  // Choix de la famille, de la page suivante, ou du produit (seulement s'il y a un retour en attente).
+  if (/^(fam|more|p)_\d/.test(id)) {
+    if (!batch?.list_sent_at) return 'feedback_choice_ignored';
+    if (id.startsWith('fam_') || id.startsWith('more_')) {
+      const fam = fams[Number(id.split('_')[1]) - 1];
+      if (!fam) return 'feedback_choice_ignored';
+      await query('update members set fb_batch=$2 where id=$1', [member.id, JSON.stringify({ ...batch, family: fam })]);
+      const items = famItems(products, fam);
+      const fi = fams.indexOf(fam) + 1;
+      const rows = items.map((p, k) => ({ id: `p_${fi}_${k + 1}`, title: p.title, ...(p.description ? { description: p.description } : {}) }));
+      if (id.startsWith('more_')) {
+        await reply(msg.phone, `Les autres ${fam.toLowerCase()} :`, { list: { button: 'Choisir le produit', rows: rows.slice(9) } });
+      } else if (rows.length > 10) {
+        await reply(msg.phone, `Quel produit, parmi les ${fam.toLowerCase()} ?`, { list: { button: 'Choisir le produit', rows: [...rows.slice(0, 9), { id: `more_${fi}`, title: `Autres ${fam.toLowerCase()}…`.slice(0, 24), description: `${rows.length - 9} autres produits` }] } });
+      } else {
+        await reply(msg.phone, `Quel produit, parmi les ${fam.toLowerCase()} ?`, { list: { button: 'Choisir le produit', rows } });
+      }
+      return 'feedback_family';
+    }
+    const [, fi, pi] = id.split('_').map(Number);
+    const fam = fams[fi - 1];
+    const prod = fam ? famItems(products, fam)[pi - 1] : null;
+    if (!prod) return 'feedback_choice_ignored';
+    await saveBatch(member.id, batch, fam, prod.title);
+    await reply(msg.phone, `Merci, votre retour est bien enregistré pour ${prod.title}.`);
+    return 'feedback_product';
+  }
+  // Un message (texte, vocal, photo) : il rejoint le retour en cours, et l'attente repart de zéro.
+  const now = new Date().toISOString();
+  const next = { started: batch?.started || now, last: now, items: [...(batch?.items || []), feedbackContent(msg)], family: null, list_sent_at: null };
+  await query('update members set fb_batch=$2 where id=$1', [member.id, JSON.stringify(next)]);
+  schedule(member.id, (relance.feedback_wait_s || 0) * secondMs(), () => sendFamilyList(member.id, msg.phone, relance, products, now));
+  return 'feedback_saved';
+}
+async function sendFamilyList(memberId, phone, relance, products, last) {
+  const m = await one('select fb_batch from members where id=$1', [memberId]);
+  const batch = m?.fb_batch;
+  if (!batch || batch.last !== last || batch.list_sent_at) return; // un message plus récent a relancé l'attente
+  const sent = new Date().toISOString();
+  await query('update members set fb_batch=$2 where id=$1', [memberId, JSON.stringify({ ...batch, list_sent_at: sent })]);
+  const fams = families(products);
+  await reply(phone, relance.outro || 'Merci ! De quel produit parlez-vous ? Choisissez d’abord la famille.', {
+    list: { button: 'Choisir la famille', rows: fams.map((f, k) => ({ id: `fam_${k + 1}`, title: f, description: `${famItems(products, f).length} produits` })) },
+  });
+  // Sans choix sous 10 minutes : enregistré « À classer », sans relance.
+  schedule(memberId, 600 * secondMs(), async () => {
+    const cur = (await one('select fb_batch from members where id=$1', [memberId]))?.fb_batch;
+    if (cur && cur.list_sent_at === sent) await saveBatch(memberId, cur, cur.family || null, 'À classer');
+  });
+}
+async function saveBatch(memberId, batch, family, product) {
+  clearTimeout(fbTimers.get(memberId));
+  fbTimers.delete(memberId);
+  const m = await one('select scenario_answers from members where id=$1', [memberId]);
+  const answers = Array.isArray(m?.scenario_answers) ? m.scenario_answers : [];
+  answers.push({ when: batch.started, answer: (batch.items || []).join('\n'), family, product });
+  await query('update members set scenario_answers=$2, fb_batch=null, updated_at=now() where id=$1', [memberId, JSON.stringify(answers)]);
 }
 
 // La citation affichée doit exister mot pour mot dans ce que la personne a dit.
