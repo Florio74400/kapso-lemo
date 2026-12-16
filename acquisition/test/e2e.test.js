@@ -1292,6 +1292,15 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   assert.equal((await query(`select count(*)::int as n from messages where phone_hash=$1 and direction='out'`, [phoneHash(Q2)]))[0].n, before, 'pas de relance');
   qa = await one('select scenario_answers from members where phone_hash=$1', [phoneHash(Q2)]);
   assert.equal(qa.scenario_answers.at(-1).product, 'À classer');
+  // Avec un formulaire WhatsApp (Flow) : un seul écran, le produit choisi dans le menu déroulant
+  await query(`update relances set flow_id='999', outro='Merci ! De quel produit parlez-vous ?' where id=$1`, [rq.id]);
+  await say(Q2, 'Les bretelles serrent.');
+  await new Promise((ok) => setTimeout(ok, 450));
+  assert.equal(await lastOut(Q2), 'Merci ! De quel produit parlez-vous ?\n[Choisir le produit]');
+  await say(Q2, 'Formulaire envoyé', { flow: { produit: 'prod_13' } });
+  assert.equal(await lastOut(Q2), 'Merci, votre retour est bien enregistré pour Sac Rando 18 L.');
+  qa = await one('select scenario_answers from members where phone_hash=$1', [phoneHash(Q2)]);
+  assert.deepEqual([qa.scenario_answers.at(-1).family, qa.scenario_answers.at(-1).product], ['Sacs à dos', 'Sac Rando 18 L']);
   delete process.env.FEEDBACK_SECOND_MS;
   // « Réponse rapide » : réponse type, synthèse directe, fin
   const Q = '33600999557';

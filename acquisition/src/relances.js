@@ -186,6 +186,7 @@ export async function saveGuided(input, id = null, { fill = false } = {}) {
       return { id: `prod_${i + 1}`, title: title.slice(0, 24), description: (description || '').slice(0, 72), ...(fm ? { family: fm[1].trim() } : {}) };
     })),
     feedback_wait_s: Math.max(0, Math.min(600, Number(input.feedback_wait_s) || 0)),
+    flow_id: clean(input.flow_id, 40).replace(/[^0-9]/g, '') || null,
     outro: clean(input.outro, 1500) || null,
   };
   if (!f.org || !f.pain) throw new Error('Indiquez l’entreprise et le contexte : qui on veut intégrer, et pourquoi.');

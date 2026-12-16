@@ -203,6 +203,15 @@ async function familyFeedback(msg, member, relance, products) {
   const id = msg.buttonId || '';
   const fresh = await one('select fb_batch, scenario_answers, phone from members where id=$1', [member.id]);
   const batch = fresh.fb_batch || null;
+  // Réponse du formulaire WhatsApp (Flow) : le produit choisi dans le menu déroulant.
+  if (id === 'nfm_reply') {
+    if (!batch?.list_sent_at) return 'feedback_choice_ignored';
+    const prod = products.find((p) => p.id === msg.flow?.produit);
+    if (!prod) return 'feedback_choice_ignored';
+    await saveBatch(member.id, batch, prod.family || null, prod.title);
+    await reply(msg.phone, `Merci, votre retour est bien enregistré pour ${prod.title}.`);
+    return 'feedback_product';
+  }
   // Choix de la famille, de la page suivante, ou du produit (seulement s'il y a un retour en attente).
   if (/^(fam|more|p)_\d/.test(id)) {
     if (!batch?.list_sent_at) return 'feedback_choice_ignored';
@@ -244,9 +253,14 @@ async function sendFamilyList(memberId, phone, relance, products, last) {
   const sent = new Date().toISOString();
   await query('update members set fb_batch=$2 where id=$1', [memberId, JSON.stringify({ ...batch, list_sent_at: sent })]);
   const fams = families(products);
-  await reply(phone, relance.outro || 'Merci ! De quel produit parlez-vous ? Choisissez d’abord la famille.', {
-    list: { button: 'Choisir la famille', rows: fams.map((f, k) => ({ id: `fam_${k + 1}`, title: f, description: `${famItems(products, f).length} produits` })) },
-  });
+  if (relance.flow_id) {
+    // Formulaire WhatsApp : un seul écran, menu déroulant de tous les produits, un seul choix.
+    await reply(phone, relance.outro || 'Merci ! De quel produit parlez-vous ?', { flow: { id: relance.flow_id, cta: 'Choisir le produit', screen: relance.flow_screen || 'PRODUIT', token: `${relance.code}:${memberId}` } });
+  } else {
+    await reply(phone, relance.outro || 'Merci ! De quel produit parlez-vous ? Choisissez d’abord la famille.', {
+      list: { button: 'Choisir la famille', rows: fams.map((f, k) => ({ id: `fam_${k + 1}`, title: f, description: `${famItems(products, f).length} produits` })) },
+    });
+  }
   // Sans choix sous 10 minutes : enregistré « À classer », sans relance.
   schedule(memberId, 600 * secondMs(), async () => {
     const cur = (await one('select fb_batch from members where id=$1', [memberId]))?.fb_batch;
