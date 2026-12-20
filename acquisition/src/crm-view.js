@@ -27,6 +27,9 @@ const ICON = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/>',
+  video: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4z"/>',
 };
 const icon = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
@@ -39,7 +42,7 @@ body{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,s
 a{color:inherit;text-decoration:none}
 button,textarea{font:inherit;color:inherit}
 .shell{display:flex;min-height:100vh;min-height:100dvh}
-.side{width:248px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 12px;position:sticky;top:0;height:100vh;height:100dvh}
+.side{width:248px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 12px;position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto}
 .brand{display:flex;align-items:center;justify-content:space-between;padding:4px 12px 18px}
 .reload{background:none;border:0;padding:6px;cursor:pointer;color:var(--ink);border-radius:8px;display:inline-flex}.reload:hover{background:#F2F2F4}.reload.spin svg{animation:spin .7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .brand strong{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
@@ -250,6 +253,10 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   const nav = `
   <div class="brand"><strong>Démo LEMO</strong><button type="button" class="reload" data-reload aria-label="Actualiser" title="Actualiser">${icon('refresh', 18)}</button></div>
   <nav class="nav">
+    <a class="${active === 'wording' ? 'on' : ''}" href="/wording">${icon('pen')} Wording pull and push</a>
+  </nav>
+  <div class="group">DEMO LEMO WhatsApp</div>
+  <nav class="nav">
     <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection <span class="count">${todo}</span></a>
     <a class="${active === 'tests' ? 'on' : ''}" href="/tests-produits">${icon('inbox')} Tests personnalisés</a>
     <a class="${active === 'unlimited' ? 'on' : ''}" href="/illimites">${icon('plus')} Illimités</a>
@@ -260,6 +267,11 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
     <a class="${active === 'costs' ? 'on' : ''}" href="/costs">${icon('wallet')} Coûts</a>
     <a class="${active === 'settings' ? 'on' : ''}" href="/settings">${icon('settings')} Réglages</a>
     <a class="${active === 'architecture' ? 'on' : ''}" href="/architecture">${icon('map')} Architecture</a>
+  </nav>
+  <div class="group sep">Suivi</div>
+  <nav class="nav">
+    <a class="${active === 'deals' ? 'on' : ''}" href="/deals">${icon('columns')} Deal en cours</a>
+    <a class="${active === 'video' ? 'on' : ''}" href="/video">${icon('video')} Vidéo</a>
   </nav>
   <div class="me"><div class="avatar">${esc(initials(company.name))}</div><div class="who">${esc(company.name)}<span>${esc(company.admin_email)}</span></div>
     <a href="/logout" title="Sortir" aria-label="Sortir">${icon('logout', 17)}</a></div>`;

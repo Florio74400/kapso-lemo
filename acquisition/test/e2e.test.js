@@ -1323,3 +1323,48 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   assert.match(list, /Michel <span[^>]*>· Michel Dupont<\/span>/, 'nom du profil WhatsApp');
   assert.doesNotMatch(await fetch(`${base}/prospection?f=all`, { headers: { cookie } }).then((x) => x.text()), /Michel/, 'pas en Prospection');
 });
+
+test('Deal en cours : vignettes, fonctionnalités cochées, colonnes, chaque entreprise ne voit que les siennes', async () => {
+  const signIn = async (email, password) =>
+    (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email, password }) })).headers.get('set-cookie').split(';')[0];
+  const ca = await signIn('a@test.fr', 'motdepasse-test');
+  const cb = await signIn('b@test.fr', 'motdepasse-autre');
+  const post = (path, body, cookie = ca) => fetch(`${base}${path}`, { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  // Sans session : renvoyé vers la connexion.
+  assert.equal((await fetch(`${base}/deals`, { redirect: 'manual' })).status, 302);
+  // Les trois onglets sont dans le menu, avec le groupe DEMO LEMO WhatsApp.
+  const nav = await fetch(`${base}/prospection`, { headers: { cookie: ca } }).then((r) => r.text());
+  for (const label of ['Wording pull and push', 'DEMO LEMO WhatsApp', 'Deal en cours', 'Vidéo']) assert.ok(nav.includes(label), label);
+  assert.match(await fetch(`${base}/video`, { headers: { cookie: ca } }).then((r) => r.text()), /générateur de vidéos/);
+  assert.equal((await fetch(`${base}/wording`, { headers: { cookie: ca } })).status, 200);
+
+  assert.equal((await post('/deals/api', { name: '  ' })).status, 400);
+  const utmb = await post('/deals/api', { name: 'UTMB', stage: 'en_cours' }).then((r) => r.json());
+  const zag = await post('/deals/api', { name: 'Zag <script>', stage: 'inconnu' }).then((r) => r.json());
+  assert.equal(utmb.stage, 'en_cours');
+  assert.equal(zag.stage, 'a_faire', 'colonne inconnue : À faire par défaut');
+
+  const upd = await post(`/deals/api/${utmb.id}`, { features: [{ label: 'Lien démo live', done: true }, { label: 'Enquête après épreuve', done: false }], note: 'Louis' }).then((r) => r.json());
+  assert.equal(upd.features.length, 2);
+  assert.equal(upd.features.filter((f) => f.done).length, 1);
+  assert.equal(upd.note, 'Louis');
+  const moved = await post(`/deals/api/${utmb.id}`, { stage: 'termine', position: 3.5 }).then((r) => r.json());
+  assert.equal(moved.stage, 'termine');
+  assert.equal(moved.position, 3.5);
+
+  // La page contient les données, sans qu'un nom puisse fermer la balise script.
+  const page = await fetch(`${base}/deals`, { headers: { cookie: ca } }).then((r) => r.text());
+  assert.ok(page.includes('Lien démo live'));
+  assert.ok(!page.includes('Zag <script>'));
+
+  // Une autre entreprise ne voit ni ne modifie ces vignettes.
+  const other = await fetch(`${base}/deals`, { headers: { cookie: cb } }).then((r) => r.text());
+  assert.ok(!other.includes('UTMB'));
+  assert.equal((await post(`/deals/api/${utmb.id}`, { name: 'Piraté' }, cb)).status, 404);
+  assert.equal((await post(`/deals/api/${utmb.id}/delete`, {}, cb)).status, 404);
+  assert.equal((await post('/deals/api/pas-un-id', { name: 'x' })).status, 404);
+
+  assert.equal((await post(`/deals/api/${zag.id}/delete`, {})).status, 200);
+  assert.equal((await one('select count(*)::int as n from deals where company_id=$1', [company.id])).n, 1);
+});

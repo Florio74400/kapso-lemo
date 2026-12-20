@@ -15,6 +15,8 @@ import { prospectionView, unlimitedView, guidedFormView, testsView, settingsView
 const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/LEMO
 import { normName, saveGuided, listUnlimited, addUnlimited, removeUnlimited, saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
 import { costReport } from './costs.js';
+import { listDeals, createDeal, updateDeal, deleteDeal, isUuid } from './deals.js';
+import { wordingView, videoView, dealsView } from './pilot-view.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
 
 // Les robots d'aperçu (WhatsApp, réseaux) ne comptent ni comme des visites ni comme des clics.
@@ -597,6 +599,25 @@ function fallback(){var a=document.createElement('textarea');a.value=t;document.
     const a = { founderName: config.founderName, invites: INVITES_PER_MEMBER, sectors: SECTORS, sectorPrompt: SECTOR_PROMPT, thinWords: THIN_WORDS };
     res.send(architectureView({ company: req.company, todo: await todoCount(), a }));
   });
+  // ---------------- Pilotage : Wording pull and push, Deal en cours, Vidéo ----------------
+  app.get('/wording', auth, async (req, res) => res.send(wordingView({ company: req.company, todo: await todoCount() })));
+  app.get('/video', auth, async (req, res) => res.send(videoView({ company: req.company, todo: await todoCount() })));
+  app.get('/deals', auth, async (req, res) => {
+    res.send(dealsView({ company: req.company, todo: await todoCount(), deals: await listDeals(req.company.id) }));
+  });
+  app.post('/deals/api', auth, async (req, res) => {
+    const deal = await createDeal(req.company.id, req.body);
+    return deal ? res.json(deal) : res.status(400).json({ error: 'Nom manquant' });
+  });
+  app.post('/deals/api/:id', auth, async (req, res) => {
+    const deal = isUuid(req.params.id) ? await updateDeal(req.company.id, req.params.id, req.body) : null;
+    return deal ? res.json(deal) : res.status(404).json({ error: 'Introuvable' });
+  });
+  app.post('/deals/api/:id/delete', auth, async (req, res) => {
+    const ok = isUuid(req.params.id) && (await deleteDeal(req.company.id, req.params.id));
+    return ok ? res.json({ ok: true }) : res.status(404).json({ error: 'Introuvable' });
+  });
+
   app.post('/settings', auth, async (req, res) => {
     const email = String(req.body.alert_email || '').trim().slice(0, 200);
     const alertEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
