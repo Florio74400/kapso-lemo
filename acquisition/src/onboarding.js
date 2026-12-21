@@ -174,6 +174,7 @@ async function productFeedback(msg, member, relance) {
     // Le produit choisi range tous les retours encore sans produit. Pas de message en retour.
     const next = answers.map((a) => (a.product ? a : { ...a, product: chosen.title }));
     await query(`update members set scenario_answers=$2, updated_at=now() where id=$1`, [member.id, JSON.stringify(next)]);
+    if (relance.choice_ack) await reply(msg.phone, relance.choice_ack.replace('{produit}', chosen.title));
     return 'feedback_product';
   }
   const content = feedbackContent(msg);
@@ -181,7 +182,7 @@ async function productFeedback(msg, member, relance) {
   await query(`update members set scenario_answers=$2, updated_at=now() where id=$1`, [member.id, JSON.stringify(answers)]);
   if (!products.length) return 'feedback_saved';
   // Accusé de réception : le champ « outro » de la relance s'il est rempli (ex. rappel « nous ne répondons pas ici »).
-  await reply(msg.phone, relance.outro || 'Merci, votre retour a bien été reçu ! 🙂\nMerci de confirmer quel produit vous utilisez.', { list: { button: 'Choisir le produit', rows: products } });
+  await reply(msg.phone, relance.outro || 'Merci, votre retour a bien été reçu ! 🙂\nMerci de confirmer quel produit vous utilisez.', { list: { button: relance.list_button || 'Choisir le produit', rows: products } });
   return 'feedback_saved';
 }
 const feedbackContent = (msg) => spoken(msg) || (msg.kind === 'other' ? (msg.body && !/^\[?(image|photo)/i.test(msg.body) ? `(photo) ${msg.body}` : '(photo ou fichier)') : msg.body) || '(message)';

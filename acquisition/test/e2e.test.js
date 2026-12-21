@@ -1242,8 +1242,14 @@ test('relance guidée : contexte, parcours préparé par l’IA, page avec prén
   const nOut = (await query(`select count(*)::int as n from messages where phone_hash=$1 and direction='out'`, [phoneHash(T)]))[0].n;
   await say(T, 'All Season SS28', { buttonId: 'prod_2' });
   assert.equal((await query(`select count(*)::int as n from messages where phone_hash=$1 and direction='out'`, [phoneHash(T)]))[0].n, nOut, 'pas de réponse après le choix');
+  // Avec un message après le choix
+  await query(`update relances set choice_ack='Merci, votre retour a bien été reçu ! 🙂', list_button='Choisir le ski' where id=$1`, [rf.id]);
+  await say(T, 'Les carres accrochent bien.');
+  await say(T, 'Xplore Core SS28', { buttonId: 'prod_1' });
+  assert.equal(await lastOut(T), 'Merci, votre retour a bien été reçu ! 🙂');
+  await query(`update relances set choice_ack=null, list_button=null where id=$1`, [rf.id]);
   const fa = (await one('select scenario_answers from members where phone_hash=$1', [phoneHash(T)])).scenario_answers;
-  assert.deepEqual(fa.map((a) => [a.product, a.answer]), [['All Season SS28', 'Le serrage glisse dans la descente.']]);
+  assert.deepEqual(fa.map((a) => [a.product, a.answer]), [['All Season SS28', 'Le serrage glisse dans la descente.'], ['Xplore Core SS28', 'Les carres accrochent bien.']]);
   assert.match(await fetch(`${base}/relances`, { headers: { cookie } }).then((x) => x.text()), /All Season SS28 :<\/strong> Le serrage glisse dans la descente\./);
   const tp = await fetch(`${base}/tests-produits`, { headers: { cookie } }).then((x) => x.text());
   assert.match(tp, /Tests personnalisés[\s\S]*Montagne Test[\s\S]*Retours produits[\s\S]*Le parcours[\s\S]*Je teste les produits Montagne[\s\S]*All Season SS28 · 1[\s\S]*Le serrage glisse/);

@@ -133,7 +133,12 @@ function acknowledge(msg) {
   const text = msg.kind === 'audio' ? msg.transcript : msg.body;
   if (msg.kind === 'text' && STOP_RE.test((text || '').trim())) return; // rien sur un désabonnement
   // Choix d'un produit (retours testeurs) : lu, sans « en train d'écrire », puisque LEMO ne répond pas.
-  if (/^prod_/.test(msg.buttonId || '')) { showTyping(msg.waMessageId, { typing: false }).catch(() => {}); return; }
+  // Choix d'un produit : « en train d'écrire » seulement si la relance envoie un message après le choix.
+  if (/^prod_/.test(msg.buttonId || '')) {
+    one(`select r.choice_ack from members m join relances r on r.id=m.relance_id where m.phone_hash=$1`, [phoneHash(msg.phone)])
+      .then((r) => showTyping(msg.waMessageId, { typing: Boolean(r?.choice_ack) })).catch(() => {});
+    return;
+  }
   // Retours produits avec attente : pas de « en train d'écrire » pendant que la personne envoie ses messages.
   if (!msg.buttonId) {
     one(`select r.feedback_wait_s from members m join relances r on r.id=m.relance_id where m.phone_hash=$1 and r.feedback_mode and m.state='awaiting_experience'`, [phoneHash(msg.phone)])
