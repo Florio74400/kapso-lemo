@@ -16,6 +16,8 @@ const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/
 import { normName, saveGuided, listUnlimited, addUnlimited, removeUnlimited, saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
 import { costReport } from './costs.js';
 import * as skitest from './skitest.js';
+import * as simond from './simond-demo.js';
+import { simondView } from './simond-view.js';
 import { listDeals, createDeal, updateDeal, deleteDeal, isUuid } from './deals.js';
 import { wordingView, videoView, dealsView } from './pilot-view.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
@@ -580,6 +582,27 @@ function fallback(){var a=document.createElement('textarea');a.value=t;document.
       t.members = ms;
     }
     res.send(testsView({ company: req.company, todo: await todoCount(), tests, base: config.publicUrl }));
+  });
+  // Démo plateforme Simond : onglet Participants (ajout, relance manuelle, informer, clôturer)
+  app.get('/simond', auth, async (_req, res) => {
+    res.send(simondView({ campaign: simond.CAMPAIGN, people: await simond.participants(), closed: (await simond.state()).closed_at, link: await simond.campaignLink(), inactiveDays: simond.INACTIVE_DAYS }));
+  });
+  app.post('/simond/participants', auth, async (req, res) => {
+    const p = await simond.add(req.body || {});
+    p ? res.json(p) : res.status(400).json({ error: 'invalid' });
+  });
+  app.post('/simond/participants/:id/:action', auth, async (req, res) => {
+    if (!isUuid(req.params.id)) return res.sendStatus(404);
+    await simond.mark(req.params.id, req.params.action);
+    res.json({ ok: true });
+  });
+  app.post('/simond/close', auth, async (req, res) => {
+    await simond.close(Boolean(req.body?.closed));
+    res.json({ ok: true });
+  });
+  app.post('/simond/reset', auth, async (_req, res) => {
+    await simond.reset();
+    res.json({ ok: true });
   });
   app.get('/ski-test', auth, async (req, res) => {
     const tests = (await skitest.list()).map((t) => ({ ...t, card: skitest.storeCard(t) }));

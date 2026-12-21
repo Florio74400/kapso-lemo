@@ -1406,3 +1406,24 @@ test('ski test ZAG : QR, niveau, taille, ressenti vocal, conseil de taille, fich
   assert.match(html, /Veut passer au magasin/);
   assert.equal((await fetch(`${base}/ski-test/qr/0.png`, { headers: { cookie } })).headers.get('content-type'), 'image/png');
 });
+
+test('démo plateforme Simond : participants fictifs, ajout, relance, informer, clôture, données réelles', async () => {
+  const cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }) })).headers.get('set-cookie').split(';')[0];
+  const H = { cookie, 'Content-Type': 'application/json' };
+  let html = await (await fetch(`${base}/simond`, { headers: { cookie } })).text();
+  assert.match(html, /Paul.*Martin/s);
+  assert.match(html, /Inactif 38 j/);
+  const r = await fetch(`${base}/simond/participants`, { method: 'POST', headers: H, body: JSON.stringify({ first_name: 'Margaux', last_name: 'Test', phone: '06 99 88 77 66', grp: 'Ingénieurs' }) });
+  const p = await r.json();
+  assert.equal(p.phone, '33699887766');
+  assert.equal((await fetch(`${base}/simond/participants/${p.id}/relance`, { method: 'POST', headers: H })).status, 200);
+  const lucas = await one(`select id from simond_demo_participants where first_name='Lucas'`);
+  await fetch(`${base}/simond/participants/${lucas.id}/relance`, { method: 'POST', headers: H });
+  html = await (await fetch(`${base}/simond`, { headers: { cookie } })).text();
+  assert.match(html, /Margaux<\/strong>|Margaux Test|Margaux/);
+  assert.match(html, /Relancé le/);
+  await fetch(`${base}/simond/close`, { method: 'POST', headers: H, body: JSON.stringify({ closed: true }) });
+  assert.match(await (await fetch(`${base}/simond`, { headers: { cookie } })).text(), /Clôturée le/);
+  await fetch(`${base}/simond/reset`, { method: 'POST', headers: H });
+  assert.doesNotMatch(await (await fetch(`${base}/simond`, { headers: { cookie } })).text(), /Margaux Test/);
+});

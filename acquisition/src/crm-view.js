@@ -260,6 +260,7 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
     <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection <span class="count">${todo}</span></a>
     <a class="${active === 'tests' ? 'on' : ''}" href="/tests-produits">${icon('inbox')} Tests personnalisés</a>
     <a class="${active === 'skitest' ? 'on' : ''}" href="/ski-test">${icon('target')} Ski test ZAG</a>
+    <a href="/simond">${icon('users')} Démo plateforme Simond</a>
     <a class="${active === 'unlimited' ? 'on' : ''}" href="/illimites">${icon('plus')} Illimités</a>
     <a class="${active === 'relances' ? 'on' : ''}" href="/relances" style="opacity:.45" title="Ancienne version, gardée pour les anciens liens">${icon('target')} Relances (ancien)</a>
   </nav>
