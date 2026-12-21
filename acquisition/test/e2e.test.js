@@ -1374,3 +1374,35 @@ test('Deal en cours : vignettes, fonctionnalités cochées, colonnes, chaque ent
   assert.equal((await post(`/deals/api/${zag.id}/delete`, {})).status, 200);
   assert.equal((await one('select count(*)::int as n from deals where company_id=$1', [company.id])).n, 1);
 });
+
+test('ski test ZAG : QR, niveau, taille, ressenti vocal, conseil de taille, fiche magasin, deuxième paire', async () => {
+  const { skiOptIn, SKIS } = await import('../src/skitest.js');
+  const P = '33655500011';
+  await deliver(fakeInbound({ phone: P, text: skiOptIn(SKIS[1]), profileName: 'Pierre Martin' }));
+  assert.match(await lastOut(P), /SLAP 92\* en \*178 cm.*niveau/s);
+  await deliver(fakeInbound({ phone: P, text: 'Intermédiaire', buttonId: 'lvl_2' }));
+  assert.match(await lastOut(P), /taille/);
+  await say(P, '1m75');
+  assert.match(await lastOut(P), /Bonne descente/);
+  await say(P, "Franchement j'avais du mal à le faire tourner dans les bosses", { audio: true });
+  const t = await one(`select * from ski_tests where phone_hash=$1`, [phoneHash(P)]);
+  assert.equal(t.state, 'awaiting_choice');
+  assert.equal(t.height_cm, 175);
+  assert.equal(t.reco_length, 171); // intermédiaire de 1,75 m : idéal 167 cm, longueur disponible juste en dessous du 178
+  const out = await lastOut(P);
+  assert.match(out, /Merci Pierre.*un peu long pour vous.*171 cm/s);
+  await deliver(fakeInbound({ phone: P, text: 'Réserver un essai', buttonId: 'ski_book' }));
+  assert.match(await lastOut(P), /recontacte sur ce numéro/);
+  // Deuxième paire : pas de nouvelles questions
+  await say(P, skiOptIn(SKIS[3]));
+  assert.match(await lastOut(P), /C'est parti pour le \*SLAP 100\*/);
+  await say(P, 'Génial, parfait, je veux le même');
+  assert.match(await lastOut(P), /vous a plu/);
+  // Page CRM
+  const login = await fetch(`${base}/login`, { method: 'POST', body: new URLSearchParams({ email: 'a@test.fr', password: 'motdepasse-test' }), redirect: 'manual' });
+  const cookie = login.headers.get('set-cookie')?.split(';')[0];
+  const html = await (await fetch(`${base}/ski-test`, { headers: { cookie } })).text();
+  assert.match(html, /Pierre Martin/);
+  assert.match(html, /Veut passer au magasin/);
+  assert.equal((await fetch(`${base}/ski-test/qr/0.png`, { headers: { cookie } })).headers.get('content-type'), 'image/png');
+});

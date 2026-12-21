@@ -24,6 +24,11 @@ export async function notifyContactRequest({ firstName }) {
   return send({ title, body: `${firstName || 'Quelqu’un'} a demandé à être recontacté par la team LEMO. Son numéro est sur sa fiche dans Prospection.`, link: `${config.publicUrl}/prospection`, tag: 'telephone_receiver' });
 }
 
+// Ski test ZAG : la fiche part au chef de magasin dès que le skieur a donné son ressenti.
+export async function notifyStoreCard({ title, body }) {
+  return send({ title, body, link: `${config.publicUrl}/ski-test`, tag: 'ski' });
+}
+
 async function send({ title, body, link, tag }) {
   const jobs = [];
   if (process.env.NTFY_TOPIC) {

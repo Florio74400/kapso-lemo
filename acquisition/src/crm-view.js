@@ -259,6 +259,7 @@ export function shell({ company, active, todo = 0, title, body, script = '' }) {
   <nav class="nav">
     <a class="${active === 'prospection' ? 'on' : ''}" href="/prospection">${icon('users')} Prospection <span class="count">${todo}</span></a>
     <a class="${active === 'tests' ? 'on' : ''}" href="/tests-produits">${icon('inbox')} Tests personnalisés</a>
+    <a class="${active === 'skitest' ? 'on' : ''}" href="/ski-test">${icon('target')} Ski test ZAG</a>
     <a class="${active === 'unlimited' ? 'on' : ''}" href="/illimites">${icon('plus')} Illimités</a>
     <a class="${active === 'relances' ? 'on' : ''}" href="/relances" style="opacity:.45" title="Ancienne version, gardée pour les anciens liens">${icon('target')} Relances (ancien)</a>
   </nav>
@@ -1183,3 +1184,58 @@ export function relancesView({ company, relances, todo, base, invite }) {
   <section class="cards" style="margin-top:20px">${groupRelances(relances).map((g) => (g[0].mode === 'guided' ? guidedCard(g, base) : g.map((r) => relanceCard(r, base, invite)).join(''))).join('') || '<div class="empty">Aucune relance pour l’instant.</div>'}</section>`;
   return shell({ company, active: 'relances', todo, title: 'Relances', body, script: CARD_SCRIPT });
 }
+
+// Ski test grand public ZAG : QR codes par paire, parcours, et fiches magasin qui se remplissent en direct.
+export function skiTestView({ company, todo, skis, tests, links }) {
+  const pill = (t, c = '#F1F1F4', f = 'var(--ink)') => `<span style="display:inline-block;background:${c};color:${f};border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;margin:0 4px 4px 0">${esc(t)}</span>`;
+  const qr = skis.map((s, i) => `<div style="border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px;text-align:center">
+      <img src="/ski-test/qr/${i}.png" alt="QR ${esc(s.name)}" style="width:100%;max-width:160px;aspect-ratio:1">
+      <div style="font-weight:700;margin-top:6px">${esc(s.name)} · ${s.length} cm</div>
+      <div style="display:flex;gap:6px;justify-content:center;margin-top:8px;flex-wrap:wrap">
+        <a class="wa" style="padding:6px 10px;font-size:13px" href="${esc(links[i])}" target="_blank" rel="noopener">Ouvrir</a>
+        <button type="button" class="ghost" style="padding:6px 10px;font-size:13px" data-copy="${esc(links[i])}">Copier le lien</button>
+      </div></div>`).join('');
+  const steps = [
+    ['Au stand', 'QR code collé sur la paire', 'Le message prérempli contient le modèle et la longueur, et l’accord pour être recontacté par ZAG et ses magasins.'],
+    ['LEMO', 'Niveau, puis taille', 'Deux boutons, 10 secondes. Un skieur qui teste une deuxième paire ne répond pas deux fois.'],
+    ['Au retour', 'Ressenti en vocal ou par écrit', 'Avec ses mots : « j’avais du mal à le faire tourner ». Pas besoin de vocabulaire technique.'],
+    ['IA', 'Diagnostic', 'L’IA traduit ses mots (trop long, trop raide…) en tenant compte de son niveau et de sa taille.'],
+    ['Guide des tailles', 'Longueur conseillée', 'Calculée par le code à partir du guide des tailles, jamais inventée par l’IA.'],
+    ['LEMO', 'Réponse au skieur + fiche magasin', 'Le skieur reçoit le conseil et un bouton « Réserver un essai ». Le magasin reçoit sa fiche en notification.'],
+  ].map(([who, title, text]) => `<div style="border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px 12px"><div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)">${who}</div><div style="font-weight:600">${title}</div><div style="font-size:13px;color:var(--mute);margin-top:4px">${text}</div></div>`).join('');
+  const stateLabel = { awaiting_level: 'Vient de scanner', awaiting_height: 'Répond aux questions', awaiting_feedback: 'En train de skier', awaiting_choice: 'Conseil envoyé', done: 'Terminé' };
+  const card = (t) => {
+    const a = t.analysis || null;
+    return `<article style="border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 16px;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div><strong style="font-size:16px">${esc(t.name || 'Testeur')}</strong> <span style="color:var(--mute);font-size:13px">${esc([t.level, t.height_label].filter(Boolean).join(' · '))}</span></div>
+        <div style="font-size:12.5px;color:var(--mute)">${esc(stateLabel[t.state] || t.state)} · ${new Date(t.updated_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
+      </div>
+      <div style="margin-top:6px">${pill(`${t.ski} · ${t.length} cm`, '#111', '#fff')}${a ? pill(VERDICT[a.verdict] || a.verdict) + (a.issue && a.issue !== 'aucun' ? pill(ISSUE[a.issue] || a.issue, '#FDECEC', '#9B1C1C') : '') + (t.reco_length ? pill(`Conseil : ${t.reco_length} cm`, '#E7F6EC', '#16643A') : '') : ''}${t.booked ? pill('Veut passer au magasin', '#FFF4D6', '#7A5200') : t.booked === false ? pill('Pas pour l’instant') : ''}</div>
+      ${t.feedback ? `<div style="margin-top:8px;background:#F6F6F8;border-radius:10px;padding:9px 12px;font-size:14px;line-height:1.5;white-space:pre-wrap">${esc(t.feedback)}</div>` : ''}
+      ${a ? `<div style="margin-top:8px;font-size:13.5px"><strong>Analyse IA :</strong> ${esc(a.summary)}</div>` : ''}
+      ${a ? `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;color:var(--mute)">Fiche envoyée au magasin</summary><pre style="white-space:pre-wrap;font:13px/1.5 inherit;background:#F6F6F8;border-radius:10px;padding:9px 12px;margin-top:6px">${esc(t.card)}</pre></details>` : ''}
+      ${t.phone ? `<div style="margin-top:8px"><a class="wa" style="padding:6px 10px;font-size:13px" href="https://wa.me/${esc(t.phone)}" target="_blank" rel="noopener">${icon('chat', 14)} Recontacter</a></div>` : ''}
+    </article>`;
+  };
+  const analysed = tests.filter((t) => t.analysis);
+  const stat = (n, l) => `<div style="border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px 14px"><div style="font-size:22px;font-weight:700">${n}</div><div style="font-size:12.5px;color:var(--mute)">${l}</div></div>`;
+  const body = `<div class="head"><div><h1>Ski test ZAG</h1><p class="sub">Journées de test grand public à Chamonix : un QR code par paire, le ressenti du skieur, le conseil de taille et la fiche au magasin, sans intervention humaine. La page se met à jour toute seule.</p></div></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0">
+    ${stat(tests.length, 'Skieurs')}${stat(analysed.length, 'Ressentis analysés')}${stat(analysed.filter((t) => t.reco_length).length, 'Conseils de taille')}${stat(tests.filter((t) => t.booked).length, 'Veulent passer au magasin')}
+  </div>
+  <h2 style="font-size:16px;margin:18px 0 8px">Fiches magasin, en direct</h2>
+  <div data-live>${tests.length ? tests.map(card).join('') : '<p style="color:var(--mute)">Aucun skieur pour l’instant. Scannez un QR code ci-dessous pour essayer.</p>'}</div>
+  <h2 style="font-size:16px;margin:22px 0 8px">QR codes à coller sur les paires</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">${qr}</div>
+  <details style="margin-top:18px"><summary style="cursor:pointer;font-weight:600">Le parcours</summary>
+    <div style="display:grid;gap:8px;margin-top:10px">${steps}</div>
+    <p style="font-size:13px;color:var(--mute);margin-top:10px">Longueurs disponibles et règle de taille (débutant : taille - 15 cm, intermédiaire : - 8 cm, confirmé : taille) à remplacer par le guide des tailles ZAG. Tout se passe dans les 24 h après le message du skieur : aucun modèle Meta payant nécessaire.</p>
+  </details>
+  <form method="post" action="/ski-test/effacer" style="margin-top:22px" onsubmit="return confirm('Effacer toutes les fiches du ski test ?')"><button class="ghost" type="submit">Effacer les fiches (remise à zéro de la démo)</button></form>`;
+  const script = `document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.dataset.copy);b.textContent='Copié';setTimeout(()=>b.textContent='Copier le lien',1500)});
+setInterval(async()=>{if(document.querySelector('details[open] pre'))return;try{const r=await fetch(location.href);const d=new DOMParser().parseFromString(await r.text(),'text/html');const n=d.querySelector('[data-live]');const o=document.querySelector('[data-live]');if(n&&o&&n.innerHTML!==o.innerHTML){o.innerHTML=n.innerHTML;const s=d.querySelectorAll('.head + div')[0];const so=document.querySelectorAll('.head + div')[0];if(s&&so)so.innerHTML=s.innerHTML;}}catch{}},5000);`;
+  return shell({ company, active: 'skitest', todo, title: 'Ski test ZAG', body, script });
+}
+const VERDICT = { adore: 'A adoré', bien: 'A aimé', mitige: 'Mitigé', pas_pour_moi: 'Pas pour lui' };
+const ISSUE = { trop_long: 'Trop long pour lui', trop_court: 'Trop court pour lui', trop_raide: 'Trop raide', trop_souple: 'Trop souple', trop_lourd: 'Trop lourd', autre: 'Souci à préciser' };

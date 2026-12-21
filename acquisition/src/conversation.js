@@ -9,6 +9,7 @@ import * as alerts from './alerts.js';
 import * as onboarding from './onboarding.js';
 import * as campaigns from './campaigns.js';
 import * as relances from './relances.js';
+import * as skitest from './skitest.js';
 import { classifyOwnerMessage, decideFollowup, analyzeFeedback } from './llm.js';
 import { buildReport } from './report.js';
 import { answerForManager } from './insights.js';
@@ -156,6 +157,14 @@ async function route(msg) {
   // Nom du profil WhatsApp : tenu à jour sur la fiche (prénom et nom, le plus souvent).
   if (msg.profileName) query('update members set wa_name=$2 where phone_hash=$1 and wa_name is distinct from $2', [hash, String(msg.profileName).slice(0, 120)]).catch(() => {});
   const text = (msg.body || '').trim();
+  const skiCtx = { hash, reply, recordInbound, keepTyping };
+
+  // Ski test ZAG : QR code collé sur la paire (« Je teste le ZAG SLAP 92 en 178 cm… »).
+  const skiMatch = text.match(skitest.SKI_RE);
+  if (skiMatch) {
+    await query('delete from opt_outs where phone_hash = $1', [hash]); // scan volontaire = nouvel accord
+    return skitest.start(msg, skiCtx, skiMatch);
+  }
 
   // 0. Outil d'acquisition.
   // Participant d'une campagne créée par un early adopter (« … (campagne ABC123) »), puis ses réponses.
@@ -174,6 +183,13 @@ async function route(msg) {
     const done = await onboarding.memberByPhone(msg.phone);
     if (done?.state === 'experienced' && done.invite_code && !(await campaigns.isFounder(msg.phone))) return (await isGeneric(done)) ? relances.genericEnd(msg, done) : campaigns.endOfDemo(msg, done);
     return onboarding.welcome(msg);
+  }
+  // Ski test en cours : prioritaire, sauf si une démo a été ouverte depuis (le fondateur teste tout sur le même téléphone).
+  const ski = await skitest.current(hash);
+  if (ski && STOP_RE.test(text)) await skitest.stop(hash);
+  else if (ski) {
+    const other = await onboarding.inProgress(msg.phone);
+    if (!other || new Date(other.updated_at) < new Date(ski.updated_at)) return skitest.answer(msg, ski, skiCtx);
   }
   if (!STOP_RE.test(text)) {
     const participant = await campaigns.participantInProgress(msg.phone);

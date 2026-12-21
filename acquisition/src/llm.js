@@ -67,7 +67,7 @@ function purposeOf(schema) {
     [BlindSpotQuestion, 'Relance angle mort'], [ExperienceReport, 'Analyse de la démo'], [CampaignDraft, 'Rédaction de campagne'],
     [CampaignResponse, 'Analyse d’un retour participant'], [RelanceDraft, 'Fiche de relance'],
     [ScenarioDraft, 'Scénario sur mesure'], [ScenarioReport, 'Analyse d’un scénario'],
-    [RelanceFill, 'Remplissage d’une fiche'], [RelanceStudio, 'Atelier de démo'],
+    [RelanceFill, 'Remplissage d’une fiche'], [RelanceStudio, 'Atelier de démo'], [SkiFeedback, 'Ski test (ressenti)'],
   ]);
   return names.get(schema) || 'Autre';
 }
@@ -800,4 +800,37 @@ ${GROUNDING}`,
     `<fiche_actuelle>${JSON.stringify(fiche)}</fiche_actuelle>\n<parcours_actuel>${JSON.stringify(steps)}</parcours_actuel>\n<conversation>${history.slice(-16).map((h) => `${h.role === 'me' ? 'Fondateur' : 'Toi'} : ${h.text}`).join('\n')}</conversation>\n<nouveau_message_du_fondateur>${message}</nouveau_message_du_fondateur>`,
     'medium',
   );
+}
+
+// ---------- Ski test grand public (ZAG) : comprendre le ressenti d'un skieur qui ne parle pas « technique » ----------
+export const SkiFeedback = z.object({
+  verdict: z.enum(['adore', 'bien', 'mitige', 'pas_pour_moi']).describe('Son avis global sur ce ski.'),
+  issue: z.enum(['aucun', 'trop_long', 'trop_court', 'trop_raide', 'trop_souple', 'trop_lourd', 'autre']).describe("Le principal souci, traduit en langage ski. Ex. : « dur à faire tourner », « il m'emmenait » pour un intermédiaire => trop_long ; « il flotte, instable en vitesse » => trop_court ; « physique, fatigant, il ne pardonne rien » => trop_raide ; « il vibre, mou » => trop_souple. 'aucun' s'il n'y a pas de souci."),
+  summary: z.string().describe('Son ressenti en une phrase, 20 mots maximum, troisième personne, fidèle à ses mots.'),
+  quote: z.string().describe('Un extrait mot pour mot de ce qu’il a dit, le plus parlant, 15 mots maximum.'),
+  explanation: z.string().nullable().describe("Si issue n'est pas 'aucun' : une phrase au vouvoiement, 18 mots maximum, qui relie ce qu'il a ressenti au souci (ex. « c'est pour ça qu'il vous demandait de l'effort pour tourner »). Commence par « c'est », sans majuscule. null sinon."),
+  intent: z.enum(['achat', 'hesite', 'non', 'inconnu']).describe("Envie d'acheter exprimée : achat (il veut ce ski), hesite, non, inconnu (rien dit)."),
+});
+export async function skiFeedback({ ski, length, level, height, text }) {
+  if (llmMode() === 'simulated') return simSki(text);
+  return structured(
+    SkiFeedback,
+    `Tu analyses le retour d'un skieur grand public qui vient de tester un ski ZAG lors d'une journée de test à Chamonix. Il ne connaît pas le vocabulaire technique : traduis ses mots en diagnostic, en tenant compte de son niveau et de sa taille.
+${GROUNDING}
+Pas d'emoji, pas de tiret long (—) ni moyen (–).`,
+    `<ski>${ski} en ${length} cm</ski>\n<niveau>${level || 'inconnu'}</niveau>\n<taille>${height || 'inconnue'}</taille>\n<retour>${text}</retour>`,
+  );
+}
+function simSki(text) {
+  const t = String(text || '').toLowerCase();
+  const issue = /tourner|long|m'emmen|lourd à/.test(t) ? 'trop_long' : /court|flott|instable/.test(t) ? 'trop_court' : /raide|dur|physique|fatig/.test(t) ? 'trop_raide' : /mou|vibr/.test(t) ? 'trop_souple' : 'aucun';
+  const loved = /adoré|génial|super|top|parfait|incroyable|trop bien/.test(t);
+  return {
+    verdict: issue === 'aucun' ? (loved ? 'adore' : 'bien') : loved ? 'bien' : 'mitige',
+    issue,
+    summary: String(text || '').slice(0, 120),
+    quote: String(text || '').split(/[.!?]/)[0].slice(0, 90),
+    explanation: issue === 'trop_long' ? "c'est pour ça qu'il vous demandait de l'effort pour tourner" : null,
+    intent: /acheter|je le prends|je veux/.test(t) ? 'achat' : 'inconnu',
+  };
 }

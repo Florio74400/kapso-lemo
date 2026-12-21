@@ -11,10 +11,11 @@ import { startJobs } from './jobs.js';
 import * as V from './views.js';
 const { esc } = V;
 import { invitePage } from './invite-page.js';
-import { prospectionView, unlimitedView, guidedFormView, testsView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
+import { prospectionView, unlimitedView, guidedFormView, testsView, skiTestView, settingsView, architectureView, costsView, loginView, campaignPage, relancesView, relanceFormView, scenarioView, atelierView } from './crm-view.js';
 const MAIN_INVITE_CODE = 'LEMO'; // lien d'invitation principal : https://…/r/LEMO
 import { normName, saveGuided, listUnlimited, addUnlimited, removeUnlimited, saveRelance, listRelances, relanceInvite, saveScenario, fillRelance, relanceText, newDraft, studioTurn, validateDraft, CAPTAIN_EMAIL, CAPTAIN_SUBJECT, linkStats } from './relances.js';
 import { costReport } from './costs.js';
+import * as skitest from './skitest.js';
 import { listDeals, createDeal, updateDeal, deleteDeal, isUuid } from './deals.js';
 import { wordingView, videoView, dealsView } from './pilot-view.js';
 import { logEvent, inviteShareText, campaignByCode, participantHello, referentText, trackVariant } from './campaigns.js';
@@ -579,6 +580,19 @@ function fallback(){var a=document.createElement('textarea');a.value=t;document.
       t.members = ms;
     }
     res.send(testsView({ company: req.company, todo: await todoCount(), tests, base: config.publicUrl }));
+  });
+  app.get('/ski-test', auth, async (req, res) => {
+    const tests = (await skitest.list()).map((t) => ({ ...t, card: skitest.storeCard(t) }));
+    res.send(skiTestView({ company: req.company, todo: await todoCount(), skis: skitest.SKIS, tests, links: skitest.SKIS.map(skitest.skiLink) }));
+  });
+  app.get('/ski-test/qr/:i.png', auth, async (req, res) => {
+    const s = skitest.SKIS[Number(req.params.i)];
+    if (!s) return res.sendStatus(404);
+    res.type('png').send(await QRCode.toBuffer(skitest.skiLink(s), { width: 400, margin: 1 }));
+  });
+  app.post('/ski-test/effacer', auth, async (_req, res) => {
+    await skitest.clear();
+    res.redirect(303, '/ski-test');
   });
   app.get('/illimites', auth, async (req, res) => {
     res.send(unlimitedView({ company: req.company, todo: await todoCount(), people: await listUnlimited(), saved: req.query.saved, error: req.query.err ? 'Indiquez un prénom et un numéro valide.' : null }));
